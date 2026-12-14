@@ -143,10 +143,18 @@ function formatWhatsappNumber(phone) {
   return digits.length === 10 ? '91' + digits : digits
 }
 
+function adjustQuantityString(value, delta) {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return String(value ?? '')
+  const next = Math.max(0.001, Math.round((numeric + delta) * 1000) / 1000)
+  return String(next)
+}
+
 function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   const [vendorSearch, setVendorSearch] = useState('')
   const [selectedVendorIds, setSelectedVendorIds] = useState([])
   const [activeVendorId, setActiveVendorId] = useState('')
+  const [viewedVendorId, setViewedVendorId] = useState('')
   const [itemsByVendor, setItemsByVendor] = useState({})
   const [step, setStep] = useState('select')
   const [vendorContacts, setVendorContacts] = useState({})
@@ -203,8 +211,35 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
       }
     }
     setVendorContacts(contacts)
+    setViewedVendorId(String(selectedVendors[0].id))
     setSentLinks({})
     setStep('vendor')
+  }
+
+  function updateVendorItemQuantity(vendorId, itemId, nextQuantity) {
+    const id = String(vendorId)
+    const currentItems = getVendorItems(id)
+    setItemsByVendor((current) => ({
+      ...current,
+      [id]: currentItems.map((entry) =>
+        entry.id === itemId ? { ...entry, quantity: nextQuantity } : entry
+      ),
+    }))
+  }
+
+  function adjustAllVendors(delta) {
+    setItemsByVendor((current) => {
+      const next = { ...current }
+      for (const vendor of selectedVendors) {
+        const id = String(vendor.id)
+        const list = current[id] ?? defaultItems()
+        next[id] = list.map((entry) => ({
+          ...entry,
+          quantity: adjustQuantityString(entry.quantity, delta),
+        }))
+      }
+      return next
+    })
   }
 
   function sendToVendor(vendor) {
@@ -328,18 +363,30 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
               </section>
             </div>
           ) : (
-            <div className="ims-quote-list" style={{ maxHeight: 'none' }}>
-              {selectedVendors.map((vendor) => {
-                const id = String(vendor.id)
-                const contact = vendorContacts[id] ?? { email: '', whatsapp: '' }
-                const vendorSent = sentLinks[id]
-                const vendorMaterials = getChosenMaterials(id)
-                const canSend = Boolean((contact.email.trim() || formatWhatsappNumber(contact.whatsapp)) && vendorMaterials.length)
-                return (
-                  <div key={id} className="ims-vendor-box">
+            (() => {
+              const activeViewedVendor = selectedVendors.find((vendor) => String(vendor.id) === String(viewedVendorId)) ?? selectedVendors[0]
+              if (!activeViewedVendor) return null
+              const id = String(activeViewedVendor.id)
+              const contact = vendorContacts[id] ?? { email: '', whatsapp: '' }
+              const vendorSent = sentLinks[id]
+              const vendorMaterials = getChosenMaterials(id)
+              const canSend = Boolean((contact.email.trim() || formatWhatsappNumber(contact.whatsapp)) && vendorMaterials.length)
+              return (
+                <div>
+                  <div className="ims-vendor-tabs" role="group" aria-label="Selected vendors">
+                    {selectedVendors.map((vendor) => (
+                      <button key={vendor.id} type="button"
+                        className="ims-button ims-secondary ims-vendor-tab"
+                        aria-pressed={String(vendor.id) === id}
+                        onClick={() => setViewedVendorId(String(vendor.id))}>
+                        {vendor.code ? labelFor(vendor) : vendor.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="ims-vendor-box">
                     <div className="ims-vendor-box-head">
-                      <h3>{vendor.name}</h3>
-                      {vendor.code && <span>{vendor.code}</span>}
+                      <h3>{activeViewedVendor.name}</h3>
+                      {activeViewedVendor.code && <span>{activeViewedVendor.code}</span>}
                     </div>
                     <div className="ims-form-grid">
                       <label className="ims-field">
@@ -363,27 +410,47 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                       <strong>Selected materials ({vendorMaterials.length})</strong>
                       <div className="ims-table-wrap">
                         <table>
-                          <thead><tr><th>SKU</th><th>Item</th><th>Quantity</th></tr></thead>
+                          <thead><tr><th>SKU</th><th>Item</th><th>Qty / Card</th><th>Required quantity</th></tr></thead>
                           <tbody>
                             {vendorMaterials.map((entry) => (
                               <tr key={entry.id}>
                                 <td>{entry.sku}</td>
                                 <td>{entry.name}</td>
-                                <td>{entry.quantity}</td>
+                                <td>{entry.qtyPerCard}</td>
+                                <td>
+                                  <div className="ims-qty-adjust">
+                                    <button type="button" className="ims-button ims-secondary"
+                                      title="Reduce quantity by 5"
+                                      onClick={() => updateVendorItemQuantity(id, entry.id, adjustQuantityString(entry.quantity, -5))}>
+                                      −5
+                                    </button>
+                                    <input type="number" min="0.001" step="0.001" value={entry.quantity}
+                                      aria-label={`Required quantity for ${entry.name}`}
+                                      onChange={(event) => updateVendorItemQuantity(id, entry.id, event.target.value)} />
+                                  </div>
+                                </td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
                     </div>
-                    <div className="ims-actions" style={{ justifyContent: 'flex-end' }}>
-                      <button type="button" className="ims-button" disabled={!canSend} onClick={() => sendToVendor(vendor)}>
+                    <div className="ims-actions" style={{ justifyContent: 'space-between' }}>
+                      <div className="ims-actions">
+                        <button type="button" className="ims-button ims-secondary" onClick={() => adjustAllVendors(10)}>
+                          Add spare (+10)
+                        </button>
+                        <button type="button" className="ims-button ims-secondary" onClick={() => adjustAllVendors(-5)}>
+                          Reduce (−5)
+                        </button>
+                      </div>
+                      <button type="button" className="ims-button" disabled={!canSend} onClick={() => sendToVendor(activeViewedVendor)}>
                         Send
                       </button>
                     </div>
                     {vendorSent && (
                       <div className="ims-success" role="status">
-                        Quotation request prepared for {vendor.name}.
+                        Quotation request prepared for {activeViewedVendor.name}.
                         <div className="ims-actions" style={{ marginTop: '.5rem' }}>
                           {vendorSent.mailUrl && <a className="ims-button ims-secondary" href={vendorSent.mailUrl}>Open Email</a>}
                           {vendorSent.waUrl && <a className="ims-button ims-secondary" href={vendorSent.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
@@ -391,9 +458,9 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                       </div>
                     )}
                   </div>
-                )
-              })}
-            </div>
+                </div>
+              )
+            })()
           )}
         </div>
 
@@ -505,6 +572,7 @@ function BomStockPlan({ reference, project, lines, balances, sourceRows, showPri
       item: row.item,
       sku: row.sku,
       name: row.name,
+      qtyPerCard: String(row.quantity ?? '—'),
       stockLabel: row.stock === null ? 'No stock' : formatStockThousandths(row.stock),
       quantity: row.shortage !== null && row.shortage > 0n
         ? plainStockThousandths(row.shortage)

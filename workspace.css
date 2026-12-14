@@ -175,7 +175,7 @@
   background: var(--ims-surface);
   border: 1px solid var(--ims-border);
   border-radius: .75rem;
-  width: min(100%, 56rem);
+  width: min(100%, 64rem);
   max-height: 88svh;
   display: flex;
   flex-direction: column;
@@ -236,6 +236,11 @@
 .ims-vendor-box-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem; }
 .ims-vendor-box-head h3 { margin: 0; font-size: 1.05rem; }
 .ims-vendor-box-head span { color: var(--ims-muted); font-size: .88rem; }
+.ims-vendor-tabs { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: .85rem; }
+.ims-vendor-tab[aria-pressed="true"] { background: var(--ims-rail); border-color: var(--ims-rail); color: #fff; }
+.ims-qty-adjust { display: inline-flex; align-items: center; gap: .35rem; }
+.ims-qty-adjust input[type="number"] { font: inherit; padding: .35rem .45rem; border: 1px solid #aab1a8; border-radius: .36rem; width: 6rem; }
+.ims-qty-adjust .ims-button { min-height: 2.1rem; padding: .25rem .55rem; font-size: .82rem; }
 @media (max-width: 720px) {
   .ims-quote-split { grid-template-columns: 1fr; }
   .ims-workspace.ims-collapsed { grid-template-columns: 3.5rem minmax(0, 1fr); }
