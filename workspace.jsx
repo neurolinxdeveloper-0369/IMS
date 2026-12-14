@@ -156,6 +156,7 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   const [activeVendorId, setActiveVendorId] = useState('')
   const [viewedVendorId, setViewedVendorId] = useState('')
   const [itemsByVendor, setItemsByVendor] = useState({})
+  const [spareAdded, setSpareAdded] = useState(false)
   const [step, setStep] = useState('select')
   const [vendorContacts, setVendorContacts] = useState({})
   const [sentLinks, setSentLinks] = useState({})
@@ -212,6 +213,7 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     }
     setVendorContacts(contacts)
     setViewedVendorId(String(selectedVendors[0].id))
+    setSpareAdded(false)
     setSentLinks({})
     setStep('vendor')
   }
@@ -227,7 +229,8 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     }))
   }
 
-  function adjustAllVendors(delta) {
+  function addSpareForAllVendors() {
+    setSpareAdded(true)
     setItemsByVendor((current) => {
       const next = { ...current }
       for (const vendor of selectedVendors) {
@@ -235,7 +238,7 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
         const list = current[id] ?? defaultItems()
         next[id] = list.map((entry) => ({
           ...entry,
-          quantity: adjustQuantityString(entry.quantity, delta),
+          quantity: adjustQuantityString(entry.quantity, 10),
         }))
       }
       return next
@@ -372,92 +375,96 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
               const vendorMaterials = getChosenMaterials(id)
               const canSend = Boolean((contact.email.trim() || formatWhatsappNumber(contact.whatsapp)) && vendorMaterials.length)
               return (
-                <div>
-                  <div className="ims-vendor-tabs" role="group" aria-label="Selected vendors">
-                    {selectedVendors.map((vendor) => (
-                      <button key={vendor.id} type="button"
-                        className="ims-button ims-secondary ims-vendor-tab"
-                        aria-pressed={String(vendor.id) === id}
-                        onClick={() => setViewedVendorId(String(vendor.id))}>
-                        {vendor.code ? labelFor(vendor) : vendor.name}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="ims-vendor-box">
-                    <div className="ims-vendor-box-head">
+                <div className="ims-vendor-box">
+                  <div className="ims-vendor-box-head">
+                    <div>
                       <h3>{activeViewedVendor.name}</h3>
                       {activeViewedVendor.code && <span>{activeViewedVendor.code}</span>}
                     </div>
-                    <div className="ims-form-grid">
-                      <label className="ims-field">
-                        <span>Email</span>
-                        <input type="email" value={contact.email} placeholder="vendor@example.com"
-                          onChange={(event) => setVendorContacts((current) => ({
-                            ...current,
-                            [id]: { ...contact, email: event.target.value },
-                          }))} />
-                      </label>
-                      <label className="ims-field">
-                        <span>WhatsApp / Phone</span>
-                        <input type="text" value={contact.whatsapp} placeholder="e.g. 9876543210 or +919876543210"
-                          onChange={(event) => setVendorContacts((current) => ({
-                            ...current,
-                            [id]: { ...contact, whatsapp: event.target.value },
-                          }))} />
-                      </label>
-                    </div>
-                    <div>
-                      <strong>Selected materials ({vendorMaterials.length})</strong>
-                      <div className="ims-table-wrap">
-                        <table>
-                          <thead><tr><th>SKU</th><th>Item</th><th>Qty / Card</th><th>Required quantity</th></tr></thead>
-                          <tbody>
-                            {vendorMaterials.map((entry) => (
-                              <tr key={entry.id}>
-                                <td>{entry.sku}</td>
-                                <td>{entry.name}</td>
-                                <td>{entry.qtyPerCard}</td>
-                                <td>
-                                  <div className="ims-qty-adjust">
+                    <label className="ims-field ims-vendor-picker">
+                      <span>Preferred vendor ({selectedVendors.length})</span>
+                      <select value={id} onChange={(event) => setViewedVendorId(event.target.value)}>
+                        {selectedVendors.map((vendor) => (
+                          <option key={vendor.id} value={String(vendor.id)}>
+                            {vendor.code ? labelFor(vendor) : vendor.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="ims-form-grid">
+                    <label className="ims-field">
+                      <span>Email</span>
+                      <input type="email" value={contact.email} placeholder="vendor@example.com"
+                        onChange={(event) => setVendorContacts((current) => ({
+                          ...current,
+                          [id]: { ...contact, email: event.target.value },
+                        }))} />
+                    </label>
+                    <label className="ims-field">
+                      <span>WhatsApp / Phone</span>
+                      <input type="text" value={contact.whatsapp} placeholder="e.g. 9876543210 or +919876543210"
+                        onChange={(event) => setVendorContacts((current) => ({
+                          ...current,
+                          [id]: { ...contact, whatsapp: event.target.value },
+                        }))} />
+                    </label>
+                  </div>
+                  <div>
+                    <strong>Selected materials ({vendorMaterials.length})</strong>
+                    <div className="ims-quote-table-wrap" style={{ marginTop: '.45rem' }}>
+                      <table className="ims-quote-table">
+                        <thead>
+                          <tr>
+                            <th>SKU</th>
+                            <th>Item</th>
+                            <th className="ims-quote-num">Qty / Card</th>
+                            <th className="ims-quote-num">Required quantity</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {vendorMaterials.map((entry) => (
+                            <tr key={entry.id}>
+                              <td className="ims-quote-sku">{entry.sku}</td>
+                              <td className="ims-quote-item">{entry.name}</td>
+                              <td className="ims-quote-num">{entry.qtyPerCard}</td>
+                              <td className="ims-quote-num">
+                                <div className="ims-qty-adjust">
+                                  {spareAdded && (
                                     <button type="button" className="ims-button ims-secondary"
                                       title="Reduce quantity by 5"
                                       onClick={() => updateVendorItemQuantity(id, entry.id, adjustQuantityString(entry.quantity, -5))}>
                                       −5
                                     </button>
-                                    <input type="number" min="0.001" step="0.001" value={entry.quantity}
-                                      aria-label={`Required quantity for ${entry.name}`}
-                                      onChange={(event) => updateVendorItemQuantity(id, entry.id, event.target.value)} />
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                                  )}
+                                  <input type="number" min="0.001" step="0.001" value={entry.quantity}
+                                    aria-label={`Required quantity for ${entry.name}`}
+                                    onChange={(event) => updateVendorItemQuantity(id, entry.id, event.target.value)} />
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
-                    <div className="ims-actions" style={{ justifyContent: 'space-between' }}>
-                      <div className="ims-actions">
-                        <button type="button" className="ims-button ims-secondary" onClick={() => adjustAllVendors(10)}>
-                          Add spare (+10)
-                        </button>
-                        <button type="button" className="ims-button ims-secondary" onClick={() => adjustAllVendors(-5)}>
-                          Reduce (−5)
-                        </button>
-                      </div>
-                      <button type="button" className="ims-button" disabled={!canSend} onClick={() => sendToVendor(activeViewedVendor)}>
-                        Send
-                      </button>
-                    </div>
-                    {vendorSent && (
-                      <div className="ims-success" role="status">
-                        Quotation request prepared for {activeViewedVendor.name}.
-                        <div className="ims-actions" style={{ marginTop: '.5rem' }}>
-                          {vendorSent.mailUrl && <a className="ims-button ims-secondary" href={vendorSent.mailUrl}>Open Email</a>}
-                          {vendorSent.waUrl && <a className="ims-button ims-secondary" href={vendorSent.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
-                        </div>
-                      </div>
-                    )}
                   </div>
+                  <div className="ims-actions" style={{ justifyContent: 'space-between' }}>
+                    <button type="button" className="ims-button ims-secondary" onClick={addSpareForAllVendors}>
+                      Add spare (+10)
+                    </button>
+                    <button type="button" className="ims-button" disabled={!canSend} onClick={() => sendToVendor(activeViewedVendor)}>
+                      Send
+                    </button>
+                  </div>
+                  {vendorSent && (
+                    <div className="ims-success" role="status">
+                      Quotation request prepared for {activeViewedVendor.name}.
+                      <div className="ims-actions" style={{ marginTop: '.5rem' }}>
+                        {vendorSent.mailUrl && <a className="ims-button ims-secondary" href={vendorSent.mailUrl}>Open Email</a>}
+                        {vendorSent.waUrl && <a className="ims-button ims-secondary" href={vendorSent.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )
             })()

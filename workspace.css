@@ -233,13 +233,20 @@
 .ims-quote-material-info small { color: var(--ims-muted); font-size: .82rem; }
 .ims-quote-material input[type="number"] { font: inherit; padding: .35rem .45rem; border: 1px solid #aab1a8; border-radius: .36rem; width: 100%; min-width: 0; }
 .ims-vendor-box { border: 1px solid var(--ims-border); border-radius: .5rem; padding: 1rem; display: grid; gap: .85rem; }
-.ims-vendor-box-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem; }
+.ims-vendor-box-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: .75rem; }
 .ims-vendor-box-head h3 { margin: 0; font-size: 1.05rem; }
 .ims-vendor-box-head span { color: var(--ims-muted); font-size: .88rem; }
-.ims-vendor-tabs { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: .85rem; }
-.ims-vendor-tab[aria-pressed="true"] { background: var(--ims-rail); border-color: var(--ims-rail); color: #fff; }
-.ims-qty-adjust { display: inline-flex; align-items: center; gap: .35rem; }
-.ims-qty-adjust input[type="number"] { font: inherit; padding: .35rem .45rem; border: 1px solid #aab1a8; border-radius: .36rem; width: 6rem; }
+.ims-vendor-picker { min-width: min(100%, 18rem); margin-bottom: 0; }
+.ims-quote-table-wrap { overflow-x: auto; border: 1px solid var(--ims-border); border-radius: .45rem; }
+.ims-quote-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.ims-quote-table :is(th, td) { padding: .6rem .75rem; border-bottom: 1px solid var(--ims-border); vertical-align: middle; text-align: left; }
+.ims-quote-table thead th { background: #f7f8f5; color: var(--ims-muted); font-weight: 650; white-space: nowrap; }
+.ims-quote-table tbody tr:last-child td { border-bottom: 0; }
+.ims-quote-table td.ims-quote-sku { white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .82rem; color: var(--ims-muted); }
+.ims-quote-table td.ims-quote-item { min-width: 11rem; white-space: normal; overflow-wrap: break-word; font-weight: 500; }
+.ims-quote-table :is(th, td).ims-quote-num { text-align: right; white-space: nowrap; }
+.ims-qty-adjust { display: inline-flex; align-items: center; justify-content: flex-end; gap: .35rem; }
+.ims-qty-adjust input[type="number"] { font: inherit; padding: .35rem .45rem; border: 1px solid #aab1a8; border-radius: .36rem; width: 5.5rem; text-align: right; }
 .ims-qty-adjust .ims-button { min-height: 2.1rem; padding: .25rem .55rem; font-size: .82rem; }
 @media (max-width: 720px) {
   .ims-quote-split { grid-template-columns: 1fr; }
