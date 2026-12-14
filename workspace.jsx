@@ -259,13 +259,12 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     })
   }
 
-  function sendToVendor(vendor) {
-    const id = String(vendor.id)
+  function buildVendorLinks(vendor, id) {
     const contact = vendorContacts[id] ?? {}
     const cleanEmail = (contact.email ?? '').trim()
     const waNumber = formatWhatsappNumber(contact.whatsapp ?? '')
     const vendorMaterials = getChosenMaterials(id)
-    if ((!cleanEmail && !waNumber) || !vendorMaterials.length) return
+    if (!vendorMaterials.length) return { mailUrl: '', waUrl: '' }
 
     const linesText = vendorMaterials
       .map((entry, index) => `${index + 1}. ${entry.sku !== '—' ? entry.sku + ' · ' : ''}${entry.name} — Qty: ${entry.quantity}`)
@@ -281,12 +280,20 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
       'Thank you.',
     ].join('\n')
 
-    const mailUrl = cleanEmail
-      ? `mailto:${encodeURIComponent(cleanEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-      : ''
-    const waUrl = waNumber
-      ? `https://wa.me/${waNumber}?text=${encodeURIComponent(body)}`
-      : ''
+    return {
+      mailUrl: cleanEmail
+        ? `mailto:${encodeURIComponent(cleanEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+        : '',
+      waUrl: waNumber
+        ? `https://wa.me/${waNumber}?text=${encodeURIComponent(body)}`
+        : '',
+    }
+  }
+
+  function sendToVendor(vendor) {
+    const id = String(vendor.id)
+    const { mailUrl, waUrl } = buildVendorLinks(vendor, id)
+    if (!mailUrl && !waUrl) return
 
     if (mailUrl) {
       const link = document.createElement('a')
@@ -495,11 +502,11 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
           ) : (
             (() => {
               const activeViewedVendor = selectedVendors.find((vendor) => String(vendor.id) === String(viewedVendorId)) ?? selectedVendors[0]
-              const activeSent = activeViewedVendor ? sentLinks[String(activeViewedVendor.id)] : null
+              const activeLinks = activeViewedVendor ? buildVendorLinks(activeViewedVendor, String(activeViewedVendor.id)) : { mailUrl: '', waUrl: '' }
               return (
                 <>
-                  {activeSent?.mailUrl && <a className="ims-button ims-secondary" href={activeSent.mailUrl}>Open Email</a>}
-                  {activeSent?.waUrl && <a className="ims-button ims-secondary" href={activeSent.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+                  {activeLinks.mailUrl && <a className="ims-button ims-secondary" href={activeLinks.mailUrl}>Open Email</a>}
+                  {activeLinks.waUrl && <a className="ims-button ims-secondary" href={activeLinks.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
                   <button type="button" className="ims-button ims-secondary" onClick={() => setStep('select')}>Back</button>
                 </>
               )
