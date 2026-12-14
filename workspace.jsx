@@ -220,13 +220,9 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     if (!allVendorsHaveItems) return
     const contacts = {}
     for (const vendor of selectedVendors) {
-      const email = vendor.email ?? ''
-      const whatsapp = vendor.phone ?? ''
       contacts[String(vendor.id)] = {
-        email,
-        whatsapp,
-        sendEmail: Boolean(email.trim()),
-        sendWhatsapp: Boolean(formatWhatsappNumber(whatsapp)),
+        email: vendor.email ?? '',
+        whatsapp: vendor.phone ?? '',
       }
     }
     setVendorContacts(contacts)
@@ -266,8 +262,8 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   function sendToVendor(vendor) {
     const id = String(vendor.id)
     const contact = vendorContacts[id] ?? {}
-    const cleanEmail = contact.sendEmail ? (contact.email ?? '').trim() : ''
-    const waNumber = contact.sendWhatsapp ? formatWhatsappNumber(contact.whatsapp ?? '') : ''
+    const cleanEmail = (contact.email ?? '').trim()
+    const waNumber = formatWhatsappNumber(contact.whatsapp ?? '')
     const vendorMaterials = getChosenMaterials(id)
     if ((!cleanEmail && !waNumber) || !vendorMaterials.length) return
 
@@ -388,13 +384,10 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
               const activeViewedVendor = selectedVendors.find((vendor) => String(vendor.id) === String(viewedVendorId)) ?? selectedVendors[0]
               if (!activeViewedVendor) return null
               const id = String(activeViewedVendor.id)
-              const contact = vendorContacts[id] ?? { email: '', whatsapp: '', sendEmail: false, sendWhatsapp: false }
+              const contact = vendorContacts[id] ?? { email: '', whatsapp: '' }
               const vendorSent = sentLinks[id]
               const vendorMaterials = getChosenMaterials(id)
-              const canSend = Boolean(
-                ((contact.sendEmail && contact.email.trim()) || (contact.sendWhatsapp && formatWhatsappNumber(contact.whatsapp)))
-                && vendorMaterials.length
-              )
+              const canSend = Boolean((contact.email.trim() || formatWhatsappNumber(contact.whatsapp)) && vendorMaterials.length)
               return (
                 <div className="ims-vendor-box">
                   <div className="ims-vendor-box-head">
@@ -414,42 +407,22 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                     </label>
                   </div>
                   <div className="ims-form-grid">
-                    <div className="ims-field">
-                      <label className="ims-actions" style={{ gap: '.45rem' }}>
-                        <input type="checkbox" checked={Boolean(contact.sendEmail)}
-                          onChange={(event) => setVendorContacts((current) => ({
-                            ...current,
-                            [id]: { ...contact, sendEmail: event.target.checked },
-                          }))} />
-                        <span>Email</span>
-                      </label>
+                    <label className="ims-field">
+                      <span>Email</span>
                       <input type="email" value={contact.email} placeholder="vendor@example.com"
-                        onChange={(event) => {
-                          const nextEmail = event.target.value
-                          setVendorContacts((current) => ({
-                            ...current,
-                            [id]: { ...contact, email: nextEmail, sendEmail: nextEmail.trim() ? true : contact.sendEmail },
-                          }))
-                        }} />
-                    </div>
-                    <div className="ims-field">
-                      <label className="ims-actions" style={{ gap: '.45rem' }}>
-                        <input type="checkbox" checked={Boolean(contact.sendWhatsapp)}
-                          onChange={(event) => setVendorContacts((current) => ({
-                            ...current,
-                            [id]: { ...contact, sendWhatsapp: event.target.checked },
-                          }))} />
-                        <span>WhatsApp / Phone</span>
-                      </label>
+                        onChange={(event) => setVendorContacts((current) => ({
+                          ...current,
+                          [id]: { ...contact, email: event.target.value },
+                        }))} />
+                    </label>
+                    <label className="ims-field">
+                      <span>WhatsApp / Phone</span>
                       <input type="text" value={contact.whatsapp} placeholder="e.g. 9876543210 or +919876543210"
-                        onChange={(event) => {
-                          const nextWhatsapp = event.target.value
-                          setVendorContacts((current) => ({
-                            ...current,
-                            [id]: { ...contact, whatsapp: nextWhatsapp, sendWhatsapp: formatWhatsappNumber(nextWhatsapp) ? true : contact.sendWhatsapp },
-                          }))
-                        }} />
-                    </div>
+                        onChange={(event) => setVendorContacts((current) => ({
+                          ...current,
+                          [id]: { ...contact, whatsapp: event.target.value },
+                        }))} />
+                    </label>
                   </div>
                   <div>
                     <strong>Selected materials ({vendorMaterials.length})</strong>
@@ -501,10 +474,6 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                   {vendorSent && (
                     <div className="ims-success" role="status">
                       Quotation request prepared for {activeViewedVendor.name}.
-                      <div className="ims-actions" style={{ marginTop: '.5rem' }}>
-                        {vendorSent.mailUrl && <a className="ims-button ims-secondary" href={vendorSent.mailUrl}>Open Email</a>}
-                        {vendorSent.waUrl && <a className="ims-button ims-secondary" href={vendorSent.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
-                      </div>
                     </div>
                   )}
                 </div>
@@ -524,7 +493,17 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
               </button>
             </>
           ) : (
-            <button type="button" className="ims-button ims-secondary" onClick={() => setStep('select')}>Back</button>
+            (() => {
+              const activeViewedVendor = selectedVendors.find((vendor) => String(vendor.id) === String(viewedVendorId)) ?? selectedVendors[0]
+              const activeSent = activeViewedVendor ? sentLinks[String(activeViewedVendor.id)] : null
+              return (
+                <>
+                  {activeSent?.mailUrl && <a className="ims-button ims-secondary" href={activeSent.mailUrl}>Open Email</a>}
+                  {activeSent?.waUrl && <a className="ims-button ims-secondary" href={activeSent.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+                  <button type="button" className="ims-button ims-secondary" onClick={() => setStep('select')}>Back</button>
+                </>
+              )
+            })()
           )}
         </footer>
       </section>
