@@ -432,9 +432,10 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                                 <div className="ims-qty-adjust">
                                   {spareAdded && (
                                     <button type="button" className="ims-button ims-secondary"
-                                      title="Reduce quantity by 5"
-                                      onClick={() => updateVendorItemQuantity(id, entry.id, adjustQuantityString(entry.quantity, -5))}>
-                                      −5
+                                      title="Reduce quantity by 1"
+                                      aria-label={`Reduce quantity for ${entry.name} by 1`}
+                                      onClick={() => updateVendorItemQuantity(id, entry.id, adjustQuantityString(entry.quantity, -1))}>
+                                      −
                                     </button>
                                   )}
                                   <input type="number" min="0.001" step="0.001" value={entry.quantity}
