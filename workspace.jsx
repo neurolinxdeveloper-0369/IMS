@@ -143,6 +143,20 @@ function formatWhatsappNumber(phone) {
   return digits.length === 10 ? '91' + digits : digits
 }
 
+function nextVendorCode(vendors = []) {
+  let best = null
+  for (const vendor of vendors) {
+    const match = String(vendor.code ?? '').trim().match(/^(.*?)(\d+)$/)
+    if (!match) continue
+    const number = Number(match[2])
+    if (!Number.isSafeInteger(number)) continue
+    if (!best || number >= best.number) {
+      best = { prefix: match[1], width: match[2].length, number }
+    }
+  }
+  return best ? best.prefix + String(best.number + 1).padStart(best.width, '0') : 'VND-0001'
+}
+
 function adjustQuantityString(value, delta) {
   const numeric = Number(value)
   if (!Number.isFinite(numeric)) return String(value ?? '')
@@ -206,9 +220,13 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     if (!allVendorsHaveItems) return
     const contacts = {}
     for (const vendor of selectedVendors) {
+      const email = vendor.email ?? ''
+      const whatsapp = vendor.phone ?? ''
       contacts[String(vendor.id)] = {
-        email: vendor.email ?? '',
-        whatsapp: vendor.phone ?? '',
+        email,
+        whatsapp,
+        sendEmail: Boolean(email.trim()),
+        sendWhatsapp: Boolean(formatWhatsappNumber(whatsapp)),
       }
     }
     setVendorContacts(contacts)
@@ -248,8 +266,8 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   function sendToVendor(vendor) {
     const id = String(vendor.id)
     const contact = vendorContacts[id] ?? {}
-    const cleanEmail = (contact.email ?? '').trim()
-    const waNumber = formatWhatsappNumber(contact.whatsapp ?? '')
+    const cleanEmail = contact.sendEmail ? (contact.email ?? '').trim() : ''
+    const waNumber = contact.sendWhatsapp ? formatWhatsappNumber(contact.whatsapp ?? '') : ''
     const vendorMaterials = getChosenMaterials(id)
     if ((!cleanEmail && !waNumber) || !vendorMaterials.length) return
 
@@ -370,10 +388,13 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
               const activeViewedVendor = selectedVendors.find((vendor) => String(vendor.id) === String(viewedVendorId)) ?? selectedVendors[0]
               if (!activeViewedVendor) return null
               const id = String(activeViewedVendor.id)
-              const contact = vendorContacts[id] ?? { email: '', whatsapp: '' }
+              const contact = vendorContacts[id] ?? { email: '', whatsapp: '', sendEmail: false, sendWhatsapp: false }
               const vendorSent = sentLinks[id]
               const vendorMaterials = getChosenMaterials(id)
-              const canSend = Boolean((contact.email.trim() || formatWhatsappNumber(contact.whatsapp)) && vendorMaterials.length)
+              const canSend = Boolean(
+                ((contact.sendEmail && contact.email.trim()) || (contact.sendWhatsapp && formatWhatsappNumber(contact.whatsapp)))
+                && vendorMaterials.length
+              )
               return (
                 <div className="ims-vendor-box">
                   <div className="ims-vendor-box-head">
@@ -393,22 +414,42 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                     </label>
                   </div>
                   <div className="ims-form-grid">
-                    <label className="ims-field">
-                      <span>Email</span>
+                    <div className="ims-field">
+                      <label className="ims-actions" style={{ gap: '.45rem' }}>
+                        <input type="checkbox" checked={Boolean(contact.sendEmail)}
+                          onChange={(event) => setVendorContacts((current) => ({
+                            ...current,
+                            [id]: { ...contact, sendEmail: event.target.checked },
+                          }))} />
+                        <span>Email</span>
+                      </label>
                       <input type="email" value={contact.email} placeholder="vendor@example.com"
-                        onChange={(event) => setVendorContacts((current) => ({
-                          ...current,
-                          [id]: { ...contact, email: event.target.value },
-                        }))} />
-                    </label>
-                    <label className="ims-field">
-                      <span>WhatsApp / Phone</span>
+                        onChange={(event) => {
+                          const nextEmail = event.target.value
+                          setVendorContacts((current) => ({
+                            ...current,
+                            [id]: { ...contact, email: nextEmail, sendEmail: nextEmail.trim() ? true : contact.sendEmail },
+                          }))
+                        }} />
+                    </div>
+                    <div className="ims-field">
+                      <label className="ims-actions" style={{ gap: '.45rem' }}>
+                        <input type="checkbox" checked={Boolean(contact.sendWhatsapp)}
+                          onChange={(event) => setVendorContacts((current) => ({
+                            ...current,
+                            [id]: { ...contact, sendWhatsapp: event.target.checked },
+                          }))} />
+                        <span>WhatsApp / Phone</span>
+                      </label>
                       <input type="text" value={contact.whatsapp} placeholder="e.g. 9876543210 or +919876543210"
-                        onChange={(event) => setVendorContacts((current) => ({
-                          ...current,
-                          [id]: { ...contact, whatsapp: event.target.value },
-                        }))} />
-                    </label>
+                        onChange={(event) => {
+                          const nextWhatsapp = event.target.value
+                          setVendorContacts((current) => ({
+                            ...current,
+                            [id]: { ...contact, whatsapp: nextWhatsapp, sendWhatsapp: formatWhatsappNumber(nextWhatsapp) ? true : contact.sendWhatsapp },
+                          }))
+                        }} />
+                    </div>
                   </div>
                   <div>
                     <strong>Selected materials ({vendorMaterials.length})</strong>
@@ -849,7 +890,10 @@ function RecordForm({ page, data, initial, onSave, cancel, busy }) {
             setSource(event.target.value)
             setLines([{ ...emptyLine }])
           } : name === 'project' && page === 'quotations' ? (event) => setProject(event.target.value) : undefined
-          return <Field key={name} field={field} data={data} value={name === 'source' ? source : page === 'quotations' && name === 'project' ? project : initial?.[name]} onChange={handler} />
+          const defaultValue = page === 'vendors' && !initial && name === 'code'
+            ? nextVendorCode(data?.records.vendors)
+            : initial?.[name]
+          return <Field key={name} field={field} data={data} value={name === 'source' ? source : page === 'quotations' && name === 'project' ? project : defaultValue} onChange={handler} />
         })}
       </div>
       {page === 'boms' && (

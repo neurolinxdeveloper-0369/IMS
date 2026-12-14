@@ -8,8 +8,8 @@ export const sections = {
   items: { label: 'Items', single: 'item', columns: [['code', 'SKU'], ['name', 'Item'], ['unit', 'Unit'], ['minimum', 'Reorder level']], fields: [
     ['code', 'SKU'], ['name', 'Item name'], ['unit', 'Unit of measure'], ['minimum', 'Reorder level', 'quantity'],
   ] },
-  vendors: { label: 'Vendors', single: 'vendor', columns: [['code', 'Code'], ['name', 'Vendor'], ['email', 'Email'], ['phone', 'Phone']], fields: [
-    ['code', 'Vendor code'], ['name', 'Vendor name'], ['email', 'Email', 'email', true], ['phone', 'Phone', 'text', true], ['address', 'Address', 'text', true],
+  vendors: { label: 'Vendors', single: 'vendor', columns: [['code', 'Code'], ['name', 'Vendor'], ['email', 'Email'], ['phone', 'WhatsApp / Phone']], fields: [
+    ['code', 'Vendor code'], ['name', 'Vendor name'], ['email', 'Email', 'email', true], ['phone', 'WhatsApp / Phone', 'text', true], ['address', 'Address', 'text', true],
   ] },
   projects: { label: 'Projects', single: 'project', columns: [['code', 'Code'], ['name', 'Project'], ['description', 'Description']], fields: [
     ['code', 'Project code'], ['name', 'Project name'], ['description', 'Description', 'text', true],
