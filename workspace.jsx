@@ -145,10 +145,9 @@ function formatWhatsappNumber(phone) {
 
 function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   const [vendorSearch, setVendorSearch] = useState('')
-  const [customVendors, setCustomVendors] = useState([])
   const [selectedVendorIds, setSelectedVendorIds] = useState([])
   const [addingVendor, setAddingVendor] = useState(false)
-  const [newVendor, setNewVendor] = useState({ code: '', name: '', email: '', phone: '' })
+  const [pickedVendorId, setPickedVendorId] = useState('')
   const [selectedItems, setSelectedItems] = useState(() =>
     items.map((entry) => ({ ...entry, checked: true }))
   )
@@ -156,16 +155,16 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   const [vendorContacts, setVendorContacts] = useState({})
   const [sentLinks, setSentLinks] = useState({})
 
-  const allVendors = [...vendors, ...customVendors]
   const vendorQuery = vendorSearch.trim().toLowerCase()
   const filteredVendors = vendorQuery
-    ? allVendors.filter((vendor) =>
+    ? vendors.filter((vendor) =>
       [vendor.code, vendor.name, vendor.email, vendor.phone].some((value) =>
         String(value ?? '').toLowerCase().includes(vendorQuery)
       )
     )
-    : allVendors
-  const selectedVendors = allVendors.filter((vendor) => selectedVendorIds.includes(String(vendor.id)))
+    : vendors
+  const selectedVendors = vendors.filter((vendor) => selectedVendorIds.includes(String(vendor.id)))
+  const unselectedVendors = vendors.filter((vendor) => !selectedVendorIds.includes(String(vendor.id)))
   const chosenMaterials = selectedItems.filter((entry) => entry.checked && Number(entry.quantity) > 0)
 
   function toggleVendor(vendorId) {
@@ -175,21 +174,12 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     )
   }
 
-  function addCustomVendor(event) {
+  function addExistingVendor(event) {
     event.preventDefault()
-    const name = newVendor.name.trim()
-    if (!name) return
-    const id = 'custom-' + Date.now()
-    const created = {
-      id,
-      code: newVendor.code.trim(),
-      name,
-      email: newVendor.email.trim(),
-      phone: newVendor.phone.trim(),
-    }
-    setCustomVendors((current) => [...current, created])
-    setSelectedVendorIds((current) => [...current, id])
-    setNewVendor({ code: '', name: '', email: '', phone: '' })
+    if (!pickedVendorId) return
+    const id = String(pickedVendorId)
+    setSelectedVendorIds((current) => (current.includes(id) ? current : [...current, id]))
+    setPickedVendorId('')
     setAddingVendor(false)
   }
 
@@ -273,7 +263,7 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                     onChange={(event) => setVendorSearch(event.target.value)} />
                 </label>
                 {!filteredVendors.length ? (
-                  <p className="ims-empty">{allVendors.length ? 'No matching vendors.' : 'No vendors available. Add a specific vendor below.'}</p>
+                  <p className="ims-empty">{vendors.length ? 'No matching vendors.' : 'No vendors available. Add a vendor in Purchasing → Vendors first.'}</p>
                 ) : (
                   <div className="ims-quote-list">
                     {filteredVendors.map((vendor) => {
@@ -291,40 +281,34 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                     })}
                   </div>
                 )}
-                <div className="ims-quote-add-vendor">
-                  {!addingVendor ? (
-                    <button type="button" className="ims-button ims-secondary" onClick={() => setAddingVendor(true)}>
-                      Add specific vendor
-                    </button>
-                  ) : (
-                    <form className="ims-quote-add-vendor-form" onSubmit={addCustomVendor}>
-                      <label className="ims-field">
-                        <span>Vendor name</span>
-                        <input type="text" required value={newVendor.name} placeholder="Vendor name"
-                          onChange={(event) => setNewVendor({ ...newVendor, name: event.target.value })} />
-                      </label>
-                      <label className="ims-field">
-                        <span>Vendor code <small>optional</small></span>
-                        <input type="text" value={newVendor.code} placeholder="e.g. VND-001"
-                          onChange={(event) => setNewVendor({ ...newVendor, code: event.target.value })} />
-                      </label>
-                      <label className="ims-field">
-                        <span>Email</span>
-                        <input type="email" value={newVendor.email} placeholder="vendor@example.com"
-                          onChange={(event) => setNewVendor({ ...newVendor, email: event.target.value })} />
-                      </label>
-                      <label className="ims-field">
-                        <span>WhatsApp / Phone</span>
-                        <input type="text" value={newVendor.phone} placeholder="e.g. 9876543210"
-                          onChange={(event) => setNewVendor({ ...newVendor, phone: event.target.value })} />
-                      </label>
-                      <div className="ims-actions">
-                        <button type="submit" className="ims-button">Add vendor</button>
-                        <button type="button" className="ims-button ims-secondary" onClick={() => setAddingVendor(false)}>Cancel</button>
-                      </div>
-                    </form>
-                  )}
-                </div>
+                {vendors.length > 0 && (
+                  <div className="ims-quote-add-vendor">
+                    {!addingVendor ? (
+                      <button type="button" className="ims-button ims-secondary"
+                        disabled={!unselectedVendors.length}
+                        onClick={() => setAddingVendor(true)}>
+                        Add specific vendor
+                      </button>
+                    ) : (
+                      <form className="ims-quote-add-vendor-form" onSubmit={addExistingVendor}>
+                        <label className="ims-field">
+                          <span>Select existing vendor</span>
+                          <select required value={pickedVendorId}
+                            onChange={(event) => setPickedVendorId(event.target.value)}>
+                            <option value="">Choose a vendor</option>
+                            {unselectedVendors.map((vendor) => (
+                              <option key={vendor.id} value={vendor.id}>{labelFor(vendor)}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <div className="ims-actions">
+                          <button type="submit" className="ims-button" disabled={!pickedVendorId}>Add vendor</button>
+                          <button type="button" className="ims-button ims-secondary" onClick={() => { setPickedVendorId(''); setAddingVendor(false) }}>Cancel</button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
               </section>
 
               <section className="ims-quote-pane" aria-label="Materials with less or no stock">
