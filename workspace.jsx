@@ -145,38 +145,73 @@ function formatWhatsappNumber(phone) {
 
 function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   const [vendorSearch, setVendorSearch] = useState('')
-  const [selectedVendorId, setSelectedVendorId] = useState('')
+  const [customVendors, setCustomVendors] = useState([])
+  const [selectedVendorIds, setSelectedVendorIds] = useState([])
+  const [addingVendor, setAddingVendor] = useState(false)
+  const [newVendor, setNewVendor] = useState({ code: '', name: '', email: '', phone: '' })
   const [selectedItems, setSelectedItems] = useState(() =>
     items.map((entry) => ({ ...entry, checked: true }))
   )
   const [step, setStep] = useState('select')
-  const [email, setEmail] = useState('')
-  const [whatsapp, setWhatsapp] = useState('')
-  const [sentLinks, setSentLinks] = useState(null)
+  const [vendorContacts, setVendorContacts] = useState({})
+  const [sentLinks, setSentLinks] = useState({})
 
+  const allVendors = [...vendors, ...customVendors]
   const vendorQuery = vendorSearch.trim().toLowerCase()
   const filteredVendors = vendorQuery
-    ? vendors.filter((vendor) =>
+    ? allVendors.filter((vendor) =>
       [vendor.code, vendor.name, vendor.email, vendor.phone].some((value) =>
         String(value ?? '').toLowerCase().includes(vendorQuery)
       )
     )
-    : vendors
-  const selectedVendor = vendors.find((vendor) => String(vendor.id) === String(selectedVendorId))
+    : allVendors
+  const selectedVendors = allVendors.filter((vendor) => selectedVendorIds.includes(String(vendor.id)))
   const chosenMaterials = selectedItems.filter((entry) => entry.checked && Number(entry.quantity) > 0)
 
+  function toggleVendor(vendorId) {
+    const id = String(vendorId)
+    setSelectedVendorIds((current) =>
+      current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]
+    )
+  }
+
+  function addCustomVendor(event) {
+    event.preventDefault()
+    const name = newVendor.name.trim()
+    if (!name) return
+    const id = 'custom-' + Date.now()
+    const created = {
+      id,
+      code: newVendor.code.trim(),
+      name,
+      email: newVendor.email.trim(),
+      phone: newVendor.phone.trim(),
+    }
+    setCustomVendors((current) => [...current, created])
+    setSelectedVendorIds((current) => [...current, id])
+    setNewVendor({ code: '', name: '', email: '', phone: '' })
+    setAddingVendor(false)
+  }
+
   function openVendorBox() {
-    if (!selectedVendor || !chosenMaterials.length) return
-    setEmail(selectedVendor.email ?? '')
-    setWhatsapp(selectedVendor.phone ?? '')
-    setSentLinks(null)
+    if (!selectedVendors.length || !chosenMaterials.length) return
+    const contacts = {}
+    for (const vendor of selectedVendors) {
+      contacts[String(vendor.id)] = {
+        email: vendor.email ?? '',
+        whatsapp: vendor.phone ?? '',
+      }
+    }
+    setVendorContacts(contacts)
+    setSentLinks({})
     setStep('vendor')
   }
 
-  function handleSend() {
-    if (!selectedVendor) return
-    const cleanEmail = email.trim()
-    const waNumber = formatWhatsappNumber(whatsapp)
+  function sendToVendor(vendor) {
+    const id = String(vendor.id)
+    const contact = vendorContacts[id] ?? {}
+    const cleanEmail = (contact.email ?? '').trim()
+    const waNumber = formatWhatsappNumber(contact.whatsapp ?? '')
     if (!cleanEmail && !waNumber) return
 
     const linesText = chosenMaterials
@@ -184,7 +219,7 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
       .join('\n')
     const subject = `Quotation Request - ${reference}`
     const body = [
-      `Hello ${selectedVendor.name},`,
+      `Hello ${vendor.name},`,
       '',
       `Please share a quotation for the following materials (${reference}${project ? ' · ' + project : ''}):`,
       '',
@@ -208,7 +243,7 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     if (waUrl) {
       window.open(waUrl, '_blank', 'noopener,noreferrer')
     }
-    setSentLinks({ mailUrl, waUrl })
+    setSentLinks((current) => ({ ...current, [id]: { mailUrl, waUrl } }))
   }
 
   return (
@@ -217,7 +252,13 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     }}>
       <section className="ims-modal-card" role="dialog" aria-modal="true" aria-label="Raise quotation">
         <header className="ims-modal-header">
-          <h2>{step === 'select' ? `Raise quotation · ${reference}` : `${selectedVendor?.name ?? 'Vendor'} · Quotation`}</h2>
+          <h2>
+            {step === 'select'
+              ? `Raise quotation · ${reference}`
+              : selectedVendors.length === 1
+                ? `${selectedVendors[0].name} · Quotation`
+                : `Send quotation · ${selectedVendors.length} vendors`}
+          </h2>
           <button type="button" className="ims-text-button" onClick={onClose}>Close</button>
         </header>
 
@@ -232,19 +273,58 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                     onChange={(event) => setVendorSearch(event.target.value)} />
                 </label>
                 {!filteredVendors.length ? (
-                  <p className="ims-empty">{vendors.length ? 'No matching vendors.' : 'No vendors available. Add a vendor first.'}</p>
+                  <p className="ims-empty">{allVendors.length ? 'No matching vendors.' : 'No vendors available. Add a specific vendor below.'}</p>
                 ) : (
                   <div className="ims-quote-list">
-                    {filteredVendors.map((vendor) => (
-                      <button key={vendor.id} type="button" className="ims-quote-vendor"
-                        aria-pressed={String(vendor.id) === String(selectedVendorId)}
-                        onClick={() => setSelectedVendorId(vendor.id)}>
-                        <strong>{labelFor(vendor)}</strong>
-                        <small>{[vendor.email, vendor.phone].filter(Boolean).join(' · ') || 'No email or phone saved'}</small>
-                      </button>
-                    ))}
+                    {filteredVendors.map((vendor) => {
+                      const checked = selectedVendorIds.includes(String(vendor.id))
+                      return (
+                        <label key={vendor.id} className="ims-quote-vendor" data-selected={checked}>
+                          <input type="checkbox" checked={checked}
+                            onChange={() => toggleVendor(vendor.id)} />
+                          <span className="ims-quote-vendor-info">
+                            <strong>{vendor.code ? labelFor(vendor) : vendor.name}</strong>
+                            <small>{[vendor.email, vendor.phone].filter(Boolean).join(' · ') || 'No email or phone saved'}</small>
+                          </span>
+                        </label>
+                      )
+                    })}
                   </div>
                 )}
+                <div className="ims-quote-add-vendor">
+                  {!addingVendor ? (
+                    <button type="button" className="ims-button ims-secondary" onClick={() => setAddingVendor(true)}>
+                      Add specific vendor
+                    </button>
+                  ) : (
+                    <form className="ims-quote-add-vendor-form" onSubmit={addCustomVendor}>
+                      <label className="ims-field">
+                        <span>Vendor name</span>
+                        <input type="text" required value={newVendor.name} placeholder="Vendor name"
+                          onChange={(event) => setNewVendor({ ...newVendor, name: event.target.value })} />
+                      </label>
+                      <label className="ims-field">
+                        <span>Vendor code <small>optional</small></span>
+                        <input type="text" value={newVendor.code} placeholder="e.g. VND-001"
+                          onChange={(event) => setNewVendor({ ...newVendor, code: event.target.value })} />
+                      </label>
+                      <label className="ims-field">
+                        <span>Email</span>
+                        <input type="email" value={newVendor.email} placeholder="vendor@example.com"
+                          onChange={(event) => setNewVendor({ ...newVendor, email: event.target.value })} />
+                      </label>
+                      <label className="ims-field">
+                        <span>WhatsApp / Phone</span>
+                        <input type="text" value={newVendor.phone} placeholder="e.g. 9876543210"
+                          onChange={(event) => setNewVendor({ ...newVendor, phone: event.target.value })} />
+                      </label>
+                      <div className="ims-actions">
+                        <button type="submit" className="ims-button">Add vendor</button>
+                        <button type="button" className="ims-button ims-secondary" onClick={() => setAddingVendor(false)}>Cancel</button>
+                      </div>
+                    </form>
+                  )}
+                </div>
               </section>
 
               <section className="ims-quote-pane" aria-label="Materials with less or no stock">
@@ -277,49 +357,70 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
               </section>
             </div>
           ) : (
-            <div className="ims-vendor-box">
-              <div className="ims-vendor-box-head">
-                <h3>{selectedVendor?.name}</h3>
-                <span>{selectedVendor?.code}</span>
-              </div>
-              <div className="ims-form-grid">
-                <label className="ims-field">
-                  <span>Email</span>
-                  <input type="email" value={email} placeholder="vendor@example.com"
-                    onChange={(event) => setEmail(event.target.value)} />
-                </label>
-                <label className="ims-field">
-                  <span>WhatsApp / Phone</span>
-                  <input type="text" value={whatsapp} placeholder="e.g. 9876543210 or +919876543210"
-                    onChange={(event) => setWhatsapp(event.target.value)} />
-                </label>
-              </div>
-              <div>
-                <strong>Selected materials ({chosenMaterials.length})</strong>
-                <div className="ims-table-wrap">
-                  <table>
-                    <thead><tr><th>SKU</th><th>Item</th><th>Quantity</th></tr></thead>
-                    <tbody>
-                      {chosenMaterials.map((entry) => (
-                        <tr key={entry.id}>
-                          <td>{entry.sku}</td>
-                          <td>{entry.name}</td>
-                          <td>{entry.quantity}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-              {sentLinks && (
-                <div className="ims-success" role="status">
-                  Quotation request prepared for {selectedVendor?.name}.
-                  <div className="ims-actions" style={{ marginTop: '.5rem' }}>
-                    {sentLinks.mailUrl && <a className="ims-button ims-secondary" href={sentLinks.mailUrl}>Open Email</a>}
-                    {sentLinks.waUrl && <a className="ims-button ims-secondary" href={sentLinks.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+            <div className="ims-quote-list" style={{ maxHeight: 'none' }}>
+              {selectedVendors.map((vendor) => {
+                const id = String(vendor.id)
+                const contact = vendorContacts[id] ?? { email: '', whatsapp: '' }
+                const vendorSent = sentLinks[id]
+                const canSend = Boolean(contact.email.trim() || formatWhatsappNumber(contact.whatsapp))
+                return (
+                  <div key={id} className="ims-vendor-box">
+                    <div className="ims-vendor-box-head">
+                      <h3>{vendor.name}</h3>
+                      {vendor.code && <span>{vendor.code}</span>}
+                    </div>
+                    <div className="ims-form-grid">
+                      <label className="ims-field">
+                        <span>Email</span>
+                        <input type="email" value={contact.email} placeholder="vendor@example.com"
+                          onChange={(event) => setVendorContacts((current) => ({
+                            ...current,
+                            [id]: { ...contact, email: event.target.value },
+                          }))} />
+                      </label>
+                      <label className="ims-field">
+                        <span>WhatsApp / Phone</span>
+                        <input type="text" value={contact.whatsapp} placeholder="e.g. 9876543210 or +919876543210"
+                          onChange={(event) => setVendorContacts((current) => ({
+                            ...current,
+                            [id]: { ...contact, whatsapp: event.target.value },
+                          }))} />
+                      </label>
+                    </div>
+                    <div>
+                      <strong>Selected materials ({chosenMaterials.length})</strong>
+                      <div className="ims-table-wrap">
+                        <table>
+                          <thead><tr><th>SKU</th><th>Item</th><th>Quantity</th></tr></thead>
+                          <tbody>
+                            {chosenMaterials.map((entry) => (
+                              <tr key={entry.id}>
+                                <td>{entry.sku}</td>
+                                <td>{entry.name}</td>
+                                <td>{entry.quantity}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                    <div className="ims-actions" style={{ justifyContent: 'flex-end' }}>
+                      <button type="button" className="ims-button" disabled={!canSend} onClick={() => sendToVendor(vendor)}>
+                        Send
+                      </button>
+                    </div>
+                    {vendorSent && (
+                      <div className="ims-success" role="status">
+                        Quotation request prepared for {vendor.name}.
+                        <div className="ims-actions" style={{ marginTop: '.5rem' }}>
+                          {vendorSent.mailUrl && <a className="ims-button ims-secondary" href={vendorSent.mailUrl}>Open Email</a>}
+                          {vendorSent.waUrl && <a className="ims-button ims-secondary" href={vendorSent.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
+                )
+              })}
             </div>
           )}
         </div>
@@ -329,20 +430,13 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
             <>
               <button type="button" className="ims-button ims-secondary" onClick={onClose}>Cancel</button>
               <button type="button" className="ims-button"
-                disabled={!selectedVendor || !chosenMaterials.length}
+                disabled={!selectedVendors.length || !chosenMaterials.length}
                 onClick={openVendorBox}>
-                Add specific vendor
+                Submit
               </button>
             </>
           ) : (
-            <>
-              <button type="button" className="ims-button ims-secondary" onClick={() => setStep('select')}>Back</button>
-              <button type="button" className="ims-button"
-                disabled={!email.trim() && !formatWhatsappNumber(whatsapp)}
-                onClick={handleSend}>
-                Send
-              </button>
-            </>
+            <button type="button" className="ims-button ims-secondary" onClick={() => setStep('select')}>Back</button>
           )}
         </footer>
       </section>

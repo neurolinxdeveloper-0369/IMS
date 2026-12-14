@@ -199,7 +199,9 @@
 .ims-quote-list { display: grid; gap: .45rem; max-height: 20rem; overflow: auto; }
 .ims-quote-vendor {
   display: grid;
-  gap: .15rem;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: .55rem;
   text-align: left;
   padding: .6rem .7rem;
   border: 1px solid var(--ims-border);
@@ -209,8 +211,13 @@
   font: inherit;
 }
 .ims-quote-vendor:hover { border-color: #838d81; }
-.ims-quote-vendor[aria-pressed="true"] { border-color: var(--ims-rail); background: #eef1ec; }
-.ims-quote-vendor small { color: var(--ims-muted); font-size: .82rem; overflow-wrap: anywhere; }
+.ims-quote-vendor[data-selected="true"] { border-color: var(--ims-rail); background: #eef1ec; }
+.ims-quote-vendor input[type="checkbox"] { margin-top: .2rem; }
+.ims-quote-vendor-info { min-width: 0; display: grid; gap: .15rem; }
+.ims-quote-vendor-info strong { overflow-wrap: anywhere; }
+.ims-quote-vendor-info small { color: var(--ims-muted); font-size: .82rem; overflow-wrap: anywhere; }
+.ims-quote-add-vendor { margin-top: .65rem; display: grid; gap: .5rem; }
+.ims-quote-add-vendor-form { border-top: 1px solid var(--ims-border); padding-top: .65rem; display: grid; gap: .45rem; }
 .ims-quote-material {
   display: grid;
   grid-template-columns: auto 1fr 6.5rem;
