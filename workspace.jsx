@@ -146,14 +146,16 @@ function formatWhatsappNumber(phone) {
 function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   const [vendorSearch, setVendorSearch] = useState('')
   const [selectedVendorIds, setSelectedVendorIds] = useState([])
-  const [addingVendor, setAddingVendor] = useState(false)
-  const [pickedVendorId, setPickedVendorId] = useState('')
-  const [selectedItems, setSelectedItems] = useState(() =>
-    items.map((entry) => ({ ...entry, checked: true }))
-  )
+  const [activeVendorId, setActiveVendorId] = useState('')
+  const [itemsByVendor, setItemsByVendor] = useState({})
   const [step, setStep] = useState('select')
   const [vendorContacts, setVendorContacts] = useState({})
   const [sentLinks, setSentLinks] = useState({})
+
+  const defaultItems = () => items.map((entry) => ({ ...entry, checked: true }))
+  const getVendorItems = (vendorId) => itemsByVendor[String(vendorId)] ?? defaultItems()
+  const getChosenMaterials = (vendorId) =>
+    getVendorItems(vendorId).filter((entry) => entry.checked && Number(entry.quantity) > 0)
 
   const vendorQuery = vendorSearch.trim().toLowerCase()
   const filteredVendors = vendorQuery
@@ -164,27 +166,35 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     )
     : vendors
   const selectedVendors = vendors.filter((vendor) => selectedVendorIds.includes(String(vendor.id)))
-  const unselectedVendors = vendors.filter((vendor) => !selectedVendorIds.includes(String(vendor.id)))
-  const chosenMaterials = selectedItems.filter((entry) => entry.checked && Number(entry.quantity) > 0)
+  const activeVendor = vendors.find((vendor) => String(vendor.id) === String(activeVendorId))
+  const activeItems = activeVendorId ? getVendorItems(activeVendorId) : defaultItems()
+  const allVendorsHaveItems = selectedVendors.length > 0 && selectedVendors.every((vendor) => getChosenMaterials(vendor.id).length > 0)
 
   function toggleVendor(vendorId) {
     const id = String(vendorId)
-    setSelectedVendorIds((current) =>
-      current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]
-    )
+    if (selectedVendorIds.includes(id)) {
+      const next = selectedVendorIds.filter((entry) => entry !== id)
+      setSelectedVendorIds(next)
+      if (activeVendorId === id) setActiveVendorId(next[0] ?? '')
+    } else {
+      setSelectedVendorIds([...selectedVendorIds, id])
+      setActiveVendorId(id)
+    }
   }
 
-  function addExistingVendor(event) {
-    event.preventDefault()
-    if (!pickedVendorId) return
-    const id = String(pickedVendorId)
-    setSelectedVendorIds((current) => (current.includes(id) ? current : [...current, id]))
-    setPickedVendorId('')
-    setAddingVendor(false)
+  function updateActiveItem(index, patch) {
+    if (!activeVendorId) return
+    const currentItems = getVendorItems(activeVendorId)
+    setItemsByVendor((current) => ({
+      ...current,
+      [activeVendorId]: currentItems.map((item, currentIndex) =>
+        currentIndex === index ? { ...item, ...patch } : item
+      ),
+    }))
   }
 
   function openVendorBox() {
-    if (!selectedVendors.length || !chosenMaterials.length) return
+    if (!allVendorsHaveItems) return
     const contacts = {}
     for (const vendor of selectedVendors) {
       contacts[String(vendor.id)] = {
@@ -202,9 +212,10 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     const contact = vendorContacts[id] ?? {}
     const cleanEmail = (contact.email ?? '').trim()
     const waNumber = formatWhatsappNumber(contact.whatsapp ?? '')
-    if (!cleanEmail && !waNumber) return
+    const vendorMaterials = getChosenMaterials(id)
+    if ((!cleanEmail && !waNumber) || !vendorMaterials.length) return
 
-    const linesText = chosenMaterials
+    const linesText = vendorMaterials
       .map((entry, index) => `${index + 1}. ${entry.sku !== '—' ? entry.sku + ' · ' : ''}${entry.name} — Qty: ${entry.quantity}`)
       .join('\n')
     const subject = `Quotation Request - ${reference}`
@@ -267,78 +278,49 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                 ) : (
                   <div className="ims-quote-list">
                     {filteredVendors.map((vendor) => {
-                      const checked = selectedVendorIds.includes(String(vendor.id))
+                      const id = String(vendor.id)
+                      const checked = selectedVendorIds.includes(id)
                       return (
-                        <label key={vendor.id} className="ims-quote-vendor" data-selected={checked}>
+                        <div key={vendor.id} className="ims-quote-vendor" data-selected={checked} data-active={activeVendorId === id}
+                          onClick={() => {
+                            if (checked) setActiveVendorId(id)
+                            else toggleVendor(id)
+                          }}>
                           <input type="checkbox" checked={checked}
-                            onChange={() => toggleVendor(vendor.id)} />
+                            aria-label={`Select ${vendor.name}`}
+                            onClick={(event) => event.stopPropagation()}
+                            onChange={() => toggleVendor(id)} />
                           <span className="ims-quote-vendor-info">
                             <strong>{vendor.code ? labelFor(vendor) : vendor.name}</strong>
                             <small>{[vendor.email, vendor.phone].filter(Boolean).join(' · ') || 'No email or phone saved'}</small>
                           </span>
-                        </label>
+                        </div>
                       )
                     })}
-                  </div>
-                )}
-                {vendors.length > 0 && (
-                  <div className="ims-quote-add-vendor">
-                    {!addingVendor ? (
-                      <button type="button" className="ims-button ims-secondary"
-                        disabled={!unselectedVendors.length}
-                        onClick={() => setAddingVendor(true)}>
-                        Add specific vendor
-                      </button>
-                    ) : (
-                      <form className="ims-quote-add-vendor-form" onSubmit={addExistingVendor}>
-                        <label className="ims-field">
-                          <span>Specific vendor</span>
-                          <select required value={pickedVendorId}
-                            onChange={(event) => {
-                              const id = event.target.value
-                              if (!id) return
-                              setSelectedVendorIds((current) => (current.includes(id) ? current : [...current, id]))
-                              setPickedVendorId('')
-                              setAddingVendor(false)
-                            }}>
-                            <option value="">Choose a vendor</option>
-                            {unselectedVendors.map((vendor) => (
-                              <option key={vendor.id} value={vendor.id}>{labelFor(vendor)}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <div className="ims-actions">
-                          <button type="button" className="ims-button ims-secondary" onClick={() => { setPickedVendorId(''); setAddingVendor(false) }}>Cancel</button>
-                        </div>
-                      </form>
-                    )}
                   </div>
                 )}
               </section>
 
               <section className="ims-quote-pane" aria-label="Materials with less or no stock">
-                <h3>Materials (less or no stock)</h3>
-                {!selectedItems.length ? (
+                <h3>Materials (less or no stock){activeVendor ? ` · ${activeVendor.name}` : ''}</h3>
+                {!activeItems.length ? (
                   <p className="ims-empty">All BOM materials have sufficient stock for this run.</p>
                 ) : (
                   <div className="ims-quote-list">
-                    {selectedItems.map((entry, index) => (
+                    {activeItems.map((entry, index) => (
                       <div key={entry.id} className="ims-quote-material">
                         <input type="checkbox" checked={entry.checked}
                           aria-label={`Select ${entry.name}`}
-                          onChange={(event) => setSelectedItems(selectedItems.map((item, current) =>
-                            current === index ? { ...item, checked: event.target.checked } : item
-                          ))} />
+                          disabled={!activeVendorId}
+                          onChange={(event) => updateActiveItem(index, { checked: event.target.checked })} />
                         <div className="ims-quote-material-info">
                           <strong>{entry.sku !== '—' ? `${entry.sku} · ${entry.name}` : entry.name}</strong>
                           <small>Stock: {entry.stockLabel}</small>
                         </div>
                         <input type="number" min="0.001" step="0.001" value={entry.quantity}
                           aria-label={`Quantity for ${entry.name}`}
-                          disabled={!entry.checked}
-                          onChange={(event) => setSelectedItems(selectedItems.map((item, current) =>
-                            current === index ? { ...item, quantity: event.target.value } : item
-                          ))} />
+                          disabled={!activeVendorId || !entry.checked}
+                          onChange={(event) => updateActiveItem(index, { quantity: event.target.value })} />
                       </div>
                     ))}
                   </div>
@@ -351,7 +333,8 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                 const id = String(vendor.id)
                 const contact = vendorContacts[id] ?? { email: '', whatsapp: '' }
                 const vendorSent = sentLinks[id]
-                const canSend = Boolean(contact.email.trim() || formatWhatsappNumber(contact.whatsapp))
+                const vendorMaterials = getChosenMaterials(id)
+                const canSend = Boolean((contact.email.trim() || formatWhatsappNumber(contact.whatsapp)) && vendorMaterials.length)
                 return (
                   <div key={id} className="ims-vendor-box">
                     <div className="ims-vendor-box-head">
@@ -377,12 +360,12 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                       </label>
                     </div>
                     <div>
-                      <strong>Selected materials ({chosenMaterials.length})</strong>
+                      <strong>Selected materials ({vendorMaterials.length})</strong>
                       <div className="ims-table-wrap">
                         <table>
                           <thead><tr><th>SKU</th><th>Item</th><th>Quantity</th></tr></thead>
                           <tbody>
-                            {chosenMaterials.map((entry) => (
+                            {vendorMaterials.map((entry) => (
                               <tr key={entry.id}>
                                 <td>{entry.sku}</td>
                                 <td>{entry.name}</td>
@@ -419,7 +402,7 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
             <>
               <button type="button" className="ims-button ims-secondary" onClick={onClose}>Cancel</button>
               <button type="button" className="ims-button"
-                disabled={!selectedVendors.length || !chosenMaterials.length}
+                disabled={!allVendorsHaveItems}
                 onClick={openVendorBox}>
                 Submit
               </button>

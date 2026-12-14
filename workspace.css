@@ -212,6 +212,7 @@
 }
 .ims-quote-vendor:hover { border-color: #838d81; }
 .ims-quote-vendor[data-selected="true"] { border-color: var(--ims-rail); background: #eef1ec; }
+.ims-quote-vendor[data-active="true"] { box-shadow: inset 3px 0 var(--ims-accent); }
 .ims-quote-vendor input[type="checkbox"] { margin-top: .2rem; }
 .ims-quote-vendor-info { min-width: 0; display: grid; gap: .15rem; }
 .ims-quote-vendor-info strong { overflow-wrap: anywhere; }
