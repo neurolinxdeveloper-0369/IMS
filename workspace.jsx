@@ -127,11 +127,17 @@ function formatStockThousandths(value) {
   return (value < 0n ? '−' : '') + stockNumber.format(absolute / 1000n) + (fraction ? '.' + fraction : '')
 }
 
+function plainStockThousandths(value) {
+  if (value == null) return ''
+  const fraction = (value % 1000n).toString().padStart(3, '0').replace(/0+$/, '')
+  return String(value / 1000n) + (fraction ? '.' + fraction : '')
+}
+
 function formatRequiredAmount(cents) {
   return cents === null ? '—' : '₹' + stockNumber.format(cents / 100n) + '.' + (cents % 100n).toString().padStart(2, '0')
 }
 
-function BomStockPlan({ reference, project, lines, balances, sourceRows, showPrice }) {
+function BomStockPlan({ reference, project, lines, balances, sourceRows, showPrice, onRaiseQuotation }) {
   const [production, setProduction] = useState('1')
   const [bomBasis, setBomBasis] = useState('1')
   const [downloading, setDownloading] = useState(false)
@@ -145,6 +151,7 @@ function BomStockPlan({ reference, project, lines, balances, sourceRows, showPri
     const plan = planBomLine(quantity, item?.quantity, productionUnits, bomUnits)
     return {
       id,
+      item: line?.item,
       sourceRows,
       category: sourceRows.find((source) => source.category)?.category.replace(/^\d+[.)]\s*/, '').trim(),
       sku: item?.code ?? sourceRows[0]?.sku ?? '—',
@@ -211,6 +218,23 @@ function BomStockPlan({ reference, project, lines, balances, sourceRows, showPri
     }
   }
 
+  function raiseQuotation() {
+    if (!valid || !onRaiseQuotation) return
+    const catalogRows = rows.filter((row) => row.item)
+    const shortageRows = catalogRows.filter((row) => row.shortage !== null && row.shortage > 0n)
+    const selectedRows = shortageRows.length
+      ? shortageRows
+      : catalogRows.filter((row) => (row.total !== null ? row.total > 0n : Number(row.quantity) > 0))
+    const quotationLines = selectedRows.slice(0, 100).map((row) => ({
+      item: row.item,
+      quantity: shortageRows.length
+        ? plainStockThousandths(row.shortage)
+        : row.total !== null && row.total > 0n ? plainStockThousandths(row.total) : String(row.quantity),
+      price: '',
+    }))
+    onRaiseQuotation(quotationLines)
+  }
+
   return (
     <section className={hasWorkbook ? 'ims-bom-plan ims-bom-plan-imported' : 'ims-bom-plan'} aria-label="BOM stock plan">
       <div className="ims-bom-plan-controls">
@@ -225,6 +249,11 @@ function BomStockPlan({ reference, project, lines, balances, sourceRows, showPri
         <button className="ims-button ims-bom-download" type="button" onClick={downloadExcel} disabled={!valid || downloading}>
           {downloading ? 'Preparing Excel…' : 'Download Excel'}
         </button>
+        {onRaiseQuotation && (
+          <button className="ims-button ims-secondary ims-bom-download" type="button" onClick={raiseQuotation} disabled={!valid}>
+            Raise quotation
+          </button>
+        )}
       </div>
       <p className="ims-bom-plan-note">Use 1 for a per-unit BOM. For a BOM already entered as a batch, enter the number of units it covers.</p>
       <p className="ims-bom-plan-status" role="status">
@@ -389,9 +418,9 @@ function BomComponentEditor({ bom, items, add, rename, canCreateItem, busy }) {
 function RecordForm({ page, data, initial, onSave, cancel, busy }) {
   const spec = sections[page]
   const isOpening = page === 'openings'
-  const [lines, setLines] = useState([{ ...emptyLine }])
+  const [lines, setLines] = useState(() => initial?.lines?.length ? initial.lines : [{ ...emptyLine }])
   const [source, setSource] = useState('')
-  const [project, setProject] = useState('')
+  const [project, setProject] = useState(() => initial?.project ?? '')
   const [openingProject, setOpeningProject] = useState('')
   const [openingBomId, setOpeningBomId] = useState('')
   const [workbook, setWorkbook] = useState(null)
@@ -781,7 +810,7 @@ export function Workspace({ session, onSession, logout, logoutStatus, logoutPend
           {['overview', 'stock'].includes(page) || spec ? !data && !failure && <p className="ims-empty" role="status">Loading inventory…</p> : null}
           {data && (spec || page === 'stock') && (
             <>
-              {form && <RecordForm key={form.id ?? 'new'} page={page} data={data} initial={form.id ? form : null}
+              {form && <RecordForm key={form.id ?? form.draftKey ?? 'new'} page={page} data={data} initial={form.id || form.draftKey ? form : null}
                 onSave={(body) => run(() => api(page === 'boms' && body.rows ? 'inventory/boms/import' : 'inventory/' + page, body),
                   body.rows ? 'BOM imported and posted.' : 'Record saved.')} cancel={() => setForm(null)} busy={busy} />}
               {detail && <section className="ims-panel ims-form">
@@ -795,7 +824,16 @@ export function Workspace({ session, onSession, logout, logoutStatus, logoutPend
                 {detail.lines && (page === 'boms' ? (
                   <BomStockPlan key={detail.id} reference={detail.number} project={render('project', detail)}
                     lines={detail.lines} balances={stockRows}
-                    sourceRows={detail.sourceRows} showPrice={session.role !== 'store_person'} />
+                    sourceRows={detail.sourceRows} showPrice={session.role !== 'store_person'}
+                    onRaiseQuotation={canWrite(session.role, 'quotations') ? (quotationLines) => {
+                      const bomProject = detail.project
+                      navigate('quotations')
+                      setForm({
+                        draftKey: 'bom-' + detail.id + '-' + Date.now(),
+                        project: bomProject,
+                        lines: quotationLines.length ? quotationLines : [{ ...emptyLine }],
+                      })
+                    } : undefined} />
                 ) : (
                   <Table rows={detail.lines.map((line) => ({ ...line, id: line.item }))}
                     columns={ [['item', 'Item'], ['quantity', 'Quantity'], ...(detail.lines.some((line) => line.price !== undefined) ? [['price', 'Unit price (INR)']] : [])] }
