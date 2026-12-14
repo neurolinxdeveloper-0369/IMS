@@ -266,16 +266,11 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     const vendorMaterials = getChosenMaterials(id)
     if (!vendorMaterials.length) return { mailUrl: '', waUrl: '' }
 
-    const linesText = vendorMaterials
-      .map((entry, index) => `${index + 1}. ${entry.sku !== '—' ? entry.sku + ' · ' : ''}${entry.name} — Qty: ${entry.quantity}`)
-      .join('\n')
-    const subject = `Quotation Request - ${reference}`
+    const subject = `Quotation Request - ${reference} (Neurolinx)`
     const body = [
       `Hello ${vendor.name},`,
       '',
-      `Please share a quotation for the following materials (${reference}${project ? ' · ' + project : ''}):`,
-      '',
-      linesText,
+      `Please find attached our Quotation Request PDF (${reference}${project ? ' · ' + project : ''}) from Neurolinx Global Private Limited.`,
       '',
       'Thank you.',
     ].join('\n')
@@ -290,11 +285,27 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
     }
   }
 
-  function sendToVendor(vendor) {
+  async function downloadVendorPdf(vendor, id) {
+    const contact = vendorContacts[id] ?? {}
+    const vendorMaterials = getChosenMaterials(id)
+    if (!vendorMaterials.length) return
+    const { downloadQuotationPdf } = await import('./quotation-pdf.mjs')
+    downloadQuotationPdf({
+      reference,
+      project,
+      vendor,
+      email: (contact.email ?? '').trim(),
+      whatsapp: (contact.whatsapp ?? '').trim(),
+      materials: vendorMaterials,
+    })
+  }
+
+  async function sendToVendor(vendor) {
     const id = String(vendor.id)
     const { mailUrl, waUrl } = buildVendorLinks(vendor, id)
     if (!mailUrl && !waUrl) return
 
+    await downloadVendorPdf(vendor, id)
     if (mailUrl) {
       const link = document.createElement('a')
       link.href = mailUrl
@@ -502,11 +513,28 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
           ) : (
             (() => {
               const activeViewedVendor = selectedVendors.find((vendor) => String(vendor.id) === String(viewedVendorId)) ?? selectedVendors[0]
-              const activeLinks = activeViewedVendor ? buildVendorLinks(activeViewedVendor, String(activeViewedVendor.id)) : { mailUrl: '', waUrl: '' }
+              const activeId = activeViewedVendor ? String(activeViewedVendor.id) : ''
+              const activeLinks = activeViewedVendor ? buildVendorLinks(activeViewedVendor, activeId) : { mailUrl: '', waUrl: '' }
               return (
                 <>
-                  {activeLinks.mailUrl && <a className="ims-button ims-secondary" href={activeLinks.mailUrl}>Open Email</a>}
-                  {activeLinks.waUrl && <a className="ims-button ims-secondary" href={activeLinks.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+                  {activeViewedVendor && (
+                    <button type="button" className="ims-button ims-secondary"
+                      onClick={() => downloadVendorPdf(activeViewedVendor, activeId)}>
+                      Download PDF
+                    </button>
+                  )}
+                  {activeLinks.mailUrl && (
+                    <a className="ims-button ims-secondary" href={activeLinks.mailUrl}
+                      onClick={() => downloadVendorPdf(activeViewedVendor, activeId)}>
+                      Open Email
+                    </a>
+                  )}
+                  {activeLinks.waUrl && (
+                    <a className="ims-button ims-secondary" href={activeLinks.waUrl} target="_blank" rel="noopener noreferrer"
+                      onClick={() => downloadVendorPdf(activeViewedVendor, activeId)}>
+                      Open WhatsApp
+                    </a>
+                  )}
                   <button type="button" className="ims-button ims-secondary" onClick={() => setStep('select')}>Back</button>
                 </>
               )
