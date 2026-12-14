@@ -137,11 +137,225 @@ function formatRequiredAmount(cents) {
   return cents === null ? '—' : '₹' + stockNumber.format(cents / 100n) + '.' + (cents % 100n).toString().padStart(2, '0')
 }
 
-function BomStockPlan({ reference, project, lines, balances, sourceRows, showPrice, onRaiseQuotation }) {
+function formatWhatsappNumber(phone) {
+  const digits = String(phone ?? '').replace(/\D/g, '')
+  if (!digits) return ''
+  return digits.length === 10 ? '91' + digits : digits
+}
+
+function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
+  const [vendorSearch, setVendorSearch] = useState('')
+  const [selectedVendorId, setSelectedVendorId] = useState('')
+  const [selectedItems, setSelectedItems] = useState(() =>
+    items.map((entry) => ({ ...entry, checked: true }))
+  )
+  const [step, setStep] = useState('select')
+  const [email, setEmail] = useState('')
+  const [whatsapp, setWhatsapp] = useState('')
+  const [sentLinks, setSentLinks] = useState(null)
+
+  const vendorQuery = vendorSearch.trim().toLowerCase()
+  const filteredVendors = vendorQuery
+    ? vendors.filter((vendor) =>
+      [vendor.code, vendor.name, vendor.email, vendor.phone].some((value) =>
+        String(value ?? '').toLowerCase().includes(vendorQuery)
+      )
+    )
+    : vendors
+  const selectedVendor = vendors.find((vendor) => String(vendor.id) === String(selectedVendorId))
+  const chosenMaterials = selectedItems.filter((entry) => entry.checked && Number(entry.quantity) > 0)
+
+  function openVendorBox() {
+    if (!selectedVendor || !chosenMaterials.length) return
+    setEmail(selectedVendor.email ?? '')
+    setWhatsapp(selectedVendor.phone ?? '')
+    setSentLinks(null)
+    setStep('vendor')
+  }
+
+  function handleSend() {
+    if (!selectedVendor) return
+    const cleanEmail = email.trim()
+    const waNumber = formatWhatsappNumber(whatsapp)
+    if (!cleanEmail && !waNumber) return
+
+    const linesText = chosenMaterials
+      .map((entry, index) => `${index + 1}. ${entry.sku !== '—' ? entry.sku + ' · ' : ''}${entry.name} — Qty: ${entry.quantity}`)
+      .join('\n')
+    const subject = `Quotation Request - ${reference}`
+    const body = [
+      `Hello ${selectedVendor.name},`,
+      '',
+      `Please share a quotation for the following materials (${reference}${project ? ' · ' + project : ''}):`,
+      '',
+      linesText,
+      '',
+      'Thank you.',
+    ].join('\n')
+
+    const mailUrl = cleanEmail
+      ? `mailto:${encodeURIComponent(cleanEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+      : ''
+    const waUrl = waNumber
+      ? `https://wa.me/${waNumber}?text=${encodeURIComponent(body)}`
+      : ''
+
+    if (mailUrl) {
+      const link = document.createElement('a')
+      link.href = mailUrl
+      link.click()
+    }
+    if (waUrl) {
+      window.open(waUrl, '_blank', 'noopener,noreferrer')
+    }
+    setSentLinks({ mailUrl, waUrl })
+  }
+
+  return (
+    <div className="ims-modal-backdrop" role="presentation" onClick={(event) => {
+      if (event.target === event.currentTarget) onClose()
+    }}>
+      <section className="ims-modal-card" role="dialog" aria-modal="true" aria-label="Raise quotation">
+        <header className="ims-modal-header">
+          <h2>{step === 'select' ? `Raise quotation · ${reference}` : `${selectedVendor?.name ?? 'Vendor'} · Quotation`}</h2>
+          <button type="button" className="ims-text-button" onClick={onClose}>Close</button>
+        </header>
+
+        <div className="ims-modal-body">
+          {step === 'select' ? (
+            <div className="ims-quote-split">
+              <section className="ims-quote-pane" aria-label="Vendors">
+                <h3>Vendors</h3>
+                <label className="ims-field">
+                  <span>Search vendor</span>
+                  <input type="search" value={vendorSearch} placeholder="Code, name, email, phone"
+                    onChange={(event) => setVendorSearch(event.target.value)} />
+                </label>
+                {!filteredVendors.length ? (
+                  <p className="ims-empty">{vendors.length ? 'No matching vendors.' : 'No vendors available. Add a vendor first.'}</p>
+                ) : (
+                  <div className="ims-quote-list">
+                    {filteredVendors.map((vendor) => (
+                      <button key={vendor.id} type="button" className="ims-quote-vendor"
+                        aria-pressed={String(vendor.id) === String(selectedVendorId)}
+                        onClick={() => setSelectedVendorId(vendor.id)}>
+                        <strong>{labelFor(vendor)}</strong>
+                        <small>{[vendor.email, vendor.phone].filter(Boolean).join(' · ') || 'No email or phone saved'}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="ims-quote-pane" aria-label="Materials with less or no stock">
+                <h3>Materials (less or no stock)</h3>
+                {!selectedItems.length ? (
+                  <p className="ims-empty">All BOM materials have sufficient stock for this run.</p>
+                ) : (
+                  <div className="ims-quote-list">
+                    {selectedItems.map((entry, index) => (
+                      <div key={entry.id} className="ims-quote-material">
+                        <input type="checkbox" checked={entry.checked}
+                          aria-label={`Select ${entry.name}`}
+                          onChange={(event) => setSelectedItems(selectedItems.map((item, current) =>
+                            current === index ? { ...item, checked: event.target.checked } : item
+                          ))} />
+                        <div className="ims-quote-material-info">
+                          <strong>{entry.sku !== '—' ? `${entry.sku} · ${entry.name}` : entry.name}</strong>
+                          <small>Stock: {entry.stockLabel}</small>
+                        </div>
+                        <input type="number" min="0.001" step="0.001" value={entry.quantity}
+                          aria-label={`Quantity for ${entry.name}`}
+                          disabled={!entry.checked}
+                          onChange={(event) => setSelectedItems(selectedItems.map((item, current) =>
+                            current === index ? { ...item, quantity: event.target.value } : item
+                          ))} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : (
+            <div className="ims-vendor-box">
+              <div className="ims-vendor-box-head">
+                <h3>{selectedVendor?.name}</h3>
+                <span>{selectedVendor?.code}</span>
+              </div>
+              <div className="ims-form-grid">
+                <label className="ims-field">
+                  <span>Email</span>
+                  <input type="email" value={email} placeholder="vendor@example.com"
+                    onChange={(event) => setEmail(event.target.value)} />
+                </label>
+                <label className="ims-field">
+                  <span>WhatsApp / Phone</span>
+                  <input type="text" value={whatsapp} placeholder="e.g. 9876543210 or +919876543210"
+                    onChange={(event) => setWhatsapp(event.target.value)} />
+                </label>
+              </div>
+              <div>
+                <strong>Selected materials ({chosenMaterials.length})</strong>
+                <div className="ims-table-wrap">
+                  <table>
+                    <thead><tr><th>SKU</th><th>Item</th><th>Quantity</th></tr></thead>
+                    <tbody>
+                      {chosenMaterials.map((entry) => (
+                        <tr key={entry.id}>
+                          <td>{entry.sku}</td>
+                          <td>{entry.name}</td>
+                          <td>{entry.quantity}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              {sentLinks && (
+                <div className="ims-success" role="status">
+                  Quotation request prepared for {selectedVendor?.name}.
+                  <div className="ims-actions" style={{ marginTop: '.5rem' }}>
+                    {sentLinks.mailUrl && <a className="ims-button ims-secondary" href={sentLinks.mailUrl}>Open Email</a>}
+                    {sentLinks.waUrl && <a className="ims-button ims-secondary" href={sentLinks.waUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <footer className="ims-modal-footer">
+          {step === 'select' ? (
+            <>
+              <button type="button" className="ims-button ims-secondary" onClick={onClose}>Cancel</button>
+              <button type="button" className="ims-button"
+                disabled={!selectedVendor || !chosenMaterials.length}
+                onClick={openVendorBox}>
+                Add specific vendor
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="ims-button ims-secondary" onClick={() => setStep('select')}>Back</button>
+              <button type="button" className="ims-button"
+                disabled={!email.trim() && !formatWhatsappNumber(whatsapp)}
+                onClick={handleSend}>
+                Send
+              </button>
+            </>
+          )}
+        </footer>
+      </section>
+    </div>
+  )
+}
+
+function BomStockPlan({ reference, project, lines, balances, sourceRows, showPrice, vendors = [], canRaiseQuotation = false }) {
   const [production, setProduction] = useState('1')
   const [bomBasis, setBomBasis] = useState('1')
   const [downloading, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState('')
+  const [quotationOpen, setQuotationOpen] = useState(false)
   const productionUnits = wholeProductionUnits(production)
   const bomUnits = wholeProductionUnits(bomBasis)
   const stockByItem = new Map(balances.map((item) => [String(item.id), item]))
@@ -218,22 +432,18 @@ function BomStockPlan({ reference, project, lines, balances, sourceRows, showPri
     }
   }
 
-  function raiseQuotation() {
-    if (!valid || !onRaiseQuotation) return
-    const catalogRows = rows.filter((row) => row.item)
-    const shortageRows = catalogRows.filter((row) => row.shortage !== null && row.shortage > 0n)
-    const selectedRows = shortageRows.length
-      ? shortageRows
-      : catalogRows.filter((row) => (row.total !== null ? row.total > 0n : Number(row.quantity) > 0))
-    const quotationLines = selectedRows.slice(0, 100).map((row) => ({
+  const lowOrNoStockItems = rows
+    .filter((row) => row.item && Number(row.quantity) > 0 && ((row.shortage !== null && row.shortage > 0n) || row.stock === null || row.stock === 0n))
+    .map((row) => ({
+      id: row.id,
       item: row.item,
-      quantity: shortageRows.length
+      sku: row.sku,
+      name: row.name,
+      stockLabel: row.stock === null ? 'No stock' : formatStockThousandths(row.stock),
+      quantity: row.shortage !== null && row.shortage > 0n
         ? plainStockThousandths(row.shortage)
         : row.total !== null && row.total > 0n ? plainStockThousandths(row.total) : String(row.quantity),
-      price: '',
     }))
-    onRaiseQuotation(quotationLines)
-  }
 
   return (
     <section className={hasWorkbook ? 'ims-bom-plan ims-bom-plan-imported' : 'ims-bom-plan'} aria-label="BOM stock plan">
@@ -249,12 +459,21 @@ function BomStockPlan({ reference, project, lines, balances, sourceRows, showPri
         <button className="ims-button ims-bom-download" type="button" onClick={downloadExcel} disabled={!valid || downloading}>
           {downloading ? 'Preparing Excel…' : 'Download Excel'}
         </button>
-        {onRaiseQuotation && (
-          <button className="ims-button ims-secondary ims-bom-download" type="button" onClick={raiseQuotation} disabled={!valid}>
+        {canRaiseQuotation && (
+          <button className="ims-button ims-secondary ims-bom-download" type="button" onClick={() => setQuotationOpen(true)} disabled={!valid}>
             Raise quotation
           </button>
         )}
       </div>
+      {quotationOpen && (
+        <BomQuotationDialog
+          reference={reference}
+          project={project}
+          vendors={vendors}
+          items={lowOrNoStockItems}
+          onClose={() => setQuotationOpen(false)}
+        />
+      )}
       <p className="ims-bom-plan-note">Use 1 for a per-unit BOM. For a BOM already entered as a batch, enter the number of units it covers.</p>
       <p className="ims-bom-plan-status" role="status">
         {!valid ? 'Enter positive whole numbers for both quantities.'
@@ -825,15 +1044,8 @@ export function Workspace({ session, onSession, logout, logoutStatus, logoutPend
                   <BomStockPlan key={detail.id} reference={detail.number} project={render('project', detail)}
                     lines={detail.lines} balances={stockRows}
                     sourceRows={detail.sourceRows} showPrice={session.role !== 'store_person'}
-                    onRaiseQuotation={canWrite(session.role, 'quotations') ? (quotationLines) => {
-                      const bomProject = detail.project
-                      navigate('quotations')
-                      setForm({
-                        draftKey: 'bom-' + detail.id + '-' + Date.now(),
-                        project: bomProject,
-                        lines: quotationLines.length ? quotationLines : [{ ...emptyLine }],
-                      })
-                    } : undefined} />
+                    vendors={data.records.vendors}
+                    canRaiseQuotation={canWrite(session.role, 'quotations')} />
                 ) : (
                   <Table rows={detail.lines.map((line) => ({ ...line, id: line.item }))}
                     columns={ [['item', 'Item'], ['quantity', 'Quantity'], ...(detail.lines.some((line) => line.price !== undefined) ? [['price', 'Unit price (INR)']] : [])] }
