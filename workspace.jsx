@@ -292,9 +292,15 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                     ) : (
                       <form className="ims-quote-add-vendor-form" onSubmit={addExistingVendor}>
                         <label className="ims-field">
-                          <span>Select existing vendor</span>
+                          <span>Specific vendor</span>
                           <select required value={pickedVendorId}
-                            onChange={(event) => setPickedVendorId(event.target.value)}>
+                            onChange={(event) => {
+                              const id = event.target.value
+                              if (!id) return
+                              setSelectedVendorIds((current) => (current.includes(id) ? current : [...current, id]))
+                              setPickedVendorId('')
+                              setAddingVendor(false)
+                            }}>
                             <option value="">Choose a vendor</option>
                             {unselectedVendors.map((vendor) => (
                               <option key={vendor.id} value={vendor.id}>{labelFor(vendor)}</option>
@@ -302,7 +308,6 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                           </select>
                         </label>
                         <div className="ims-actions">
-                          <button type="submit" className="ims-button" disabled={!pickedVendorId}>Add vendor</button>
                           <button type="button" className="ims-button ims-secondary" onClick={() => { setPickedVendorId(''); setAddingVendor(false) }}>Cancel</button>
                         </div>
                       </form>
