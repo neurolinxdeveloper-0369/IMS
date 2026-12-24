@@ -164,8 +164,23 @@ function adjustQuantityString(value, delta) {
   return String(next)
 }
 
+function CategoryFilter({ selected, onToggle, onClear }) {
+  return (
+    <div className="ims-category-filter" role="group" aria-label="Filter vendors by category">
+      <button type="button" className="ims-category-chip" aria-pressed={selected.length === 0} onClick={onClear}>All</button>
+      {vendorCategories.map((category) => (
+        <button key={category} type="button" className="ims-category-chip"
+          aria-pressed={selected.includes(category)} onClick={() => onToggle(category)}>
+          {category}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   const [vendorSearch, setVendorSearch] = useState('')
+  const [selectedCategories, setSelectedCategories] = useState([])
   const [selectedVendorIds, setSelectedVendorIds] = useState([])
   const [activeVendorId, setActiveVendorId] = useState('')
   const [viewedVendorId, setViewedVendorId] = useState('')
@@ -180,14 +195,23 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
   const getChosenMaterials = (vendorId) =>
     getVendorItems(vendorId).filter((entry) => entry.checked && Number(entry.quantity) > 0)
 
+  const toggleCategory = (category) => {
+    setSelectedCategories((current) =>
+      current.includes(category) ? current.filter((entry) => entry !== category) : [...current, category]
+    )
+  }
+
   const vendorQuery = vendorSearch.trim().toLowerCase()
+  const categoryFilteredVendors = selectedCategories.length
+    ? vendors.filter((vendor) => selectedCategories.includes(vendor.category))
+    : vendors
   const filteredVendors = vendorQuery
-    ? vendors.filter((vendor) =>
-      [vendor.code, vendor.name, vendor.email, vendor.phone].some((value) =>
+    ? categoryFilteredVendors.filter((vendor) =>
+      [vendor.code, vendor.name, vendor.category, vendor.email, vendor.phone].some((value) =>
         String(value ?? '').toLowerCase().includes(vendorQuery)
       )
     )
-    : vendors
+    : categoryFilteredVendors
   const selectedVendors = vendors.filter((vendor) => selectedVendorIds.includes(String(vendor.id)))
   const activeVendor = vendors.find((vendor) => String(vendor.id) === String(activeVendorId))
   const activeItems = activeVendorId ? getVendorItems(activeVendorId) : defaultItems()
@@ -338,9 +362,10 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
             <div className="ims-quote-split">
               <section className="ims-quote-pane" aria-label="Vendors">
                 <h3>Vendors</h3>
+                <CategoryFilter selected={selectedCategories} onToggle={toggleCategory} onClear={() => setSelectedCategories([])} />
                 <label className="ims-field">
                   <span>Search vendor</span>
-                  <input type="search" value={vendorSearch} placeholder="Code, name, email, phone"
+                  <input type="search" value={vendorSearch} placeholder="Code, name, category, email, phone"
                     onChange={(event) => setVendorSearch(event.target.value)} />
                 </label>
                 {!filteredVendors.length ? (
@@ -362,7 +387,7 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                             onChange={() => toggleVendor(id)} />
                           <span className="ims-quote-vendor-info">
                             <strong>{vendor.code ? labelFor(vendor) : vendor.name}</strong>
-                            <small>{[vendor.email, vendor.phone].filter(Boolean).join(' · ') || 'No email or phone saved'}</small>
+                            <small>{[vendor.category, vendor.email, vendor.phone].filter(Boolean).join(' · ') || 'No email or phone saved'}</small>
                           </span>
                         </div>
                       )
@@ -385,7 +410,7 @@ function BomQuotationDialog({ reference, project, vendors, items, onClose }) {
                           onChange={(event) => updateActiveItem(index, { checked: event.target.checked })} />
                         <div className="ims-quote-material-info">
                           <strong>{entry.sku !== '—' ? `${entry.sku} · ${entry.name}` : entry.name}</strong>
-                          <small>Stock: {entry.stockLabel}</small>
+                          <small>{entry.category ? `Stock: ${entry.stockLabel} · ${entry.category}` : `Stock: ${entry.stockLabel}`}</small>
                         </div>
                         <input type="number" min="0.001" step="0.001" value={entry.quantity}
                           aria-label={`Quantity for ${entry.name}`}
@@ -635,6 +660,7 @@ function BomStockPlan({ reference, project, lines, balances, sourceRows, showPri
       item: row.item,
       sku: row.sku,
       name: row.name,
+      category: row.category ? String(row.category).trim().toUpperCase() : '',
       qtyPerCard: String(row.quantity ?? '—'),
       stockLabel: row.stock === null ? 'No stock' : formatStockThousandths(row.stock),
       quantity: row.shortage !== null && row.shortage > 0n
@@ -707,11 +733,14 @@ function BomWorkbookTable({ rows, showSku = false }) {
     renderCell={(key, row) => formatWorkbookCell(key, row[key])} />
 }
 
-function Field({ field, data, value, onChange }) {
+function Field({ field, data, value, onChange, vendorCategoriesFilter }) {
   const [name, label, type = 'text', optional] = field
   let options = type === 'vendorCategories'
     ? vendorCategories.map((entry) => ({ id: entry, label: entry }))
     : data?.records[type]
+  if (type === 'vendors' && vendorCategoriesFilter?.length) {
+    options = options?.filter((row) => vendorCategoriesFilter.includes(row.category))
+  }
   if (name === 'source' && type === 'quotations') options = options?.filter((row) => row.status !== 'Ordered')
   if (name === 'source' && type === 'orders') options = options?.filter((row) => row.status !== 'Received')
   if (name === 'source' && type === 'receipts') options = options?.filter((row) => !row.invoiced)
@@ -839,6 +868,7 @@ function RecordForm({ page, data, initial, onSave, cancel, busy }) {
   const [lines, setLines] = useState(() => initial?.lines?.length ? initial.lines : [{ ...emptyLine }])
   const [source, setSource] = useState('')
   const [project, setProject] = useState(() => initial?.project ?? '')
+  const [vendorCategoriesFilter, setVendorCategoriesFilter] = useState([])
   const [openingProject, setOpeningProject] = useState('')
   const [openingBomId, setOpeningBomId] = useState('')
   const [workbook, setWorkbook] = useState(null)
@@ -899,6 +929,18 @@ function RecordForm({ page, data, initial, onSave, cancel, busy }) {
       onSave({ ...fields, ...(spec.lines ? { lines: submittedLines } : {}), id: initial?.id })
     }}>
       <h2>{initial ? 'Edit ' : 'New '}{spec.single}</h2>
+      {page === 'quotations' && (
+        <div className="ims-field">
+          <span>Filter vendors by category <small>optional</small></span>
+          <CategoryFilter
+            selected={vendorCategoriesFilter}
+            onToggle={(category) => setVendorCategoriesFilter((current) =>
+              current.includes(category) ? current.filter((entry) => entry !== category) : [...current, category]
+            )}
+            onClear={() => setVendorCategoriesFilter([])}
+          />
+        </div>
+      )}
       <div className="ims-form-grid">
         {spec.fields.map((field) => {
           const [name] = field
@@ -909,7 +951,7 @@ function RecordForm({ page, data, initial, onSave, cancel, busy }) {
           const defaultValue = page === 'vendors' && !initial && name === 'code'
             ? nextVendorCode(data?.records.vendors)
             : initial?.[name]
-          return <Field key={name} field={field} data={data} value={name === 'source' ? source : page === 'quotations' && name === 'project' ? project : defaultValue} onChange={handler} />
+          return <Field key={name} field={field} data={data} vendorCategoriesFilter={vendorCategoriesFilter} value={name === 'source' ? source : page === 'quotations' && name === 'project' ? project : defaultValue} onChange={handler} />
         })}
       </div>
       {page === 'boms' && (

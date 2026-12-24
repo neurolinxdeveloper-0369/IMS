@@ -219,6 +219,10 @@
 .ims-quote-vendor-info small { color: var(--ims-muted); font-size: .82rem; overflow-wrap: anywhere; }
 .ims-quote-add-vendor { margin-top: .65rem; display: grid; gap: .5rem; }
 .ims-quote-add-vendor-form { border-top: 1px solid var(--ims-border); padding-top: .65rem; display: grid; gap: .45rem; }
+.ims-category-filter { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .65rem; }
+.ims-category-chip { font: inherit; font-size: .75rem; font-weight: 600; padding: .22rem .5rem; border-radius: .35rem; border: 1px solid var(--ims-border); background: #fff; color: inherit; cursor: pointer; }
+.ims-category-chip:hover { border-color: #838d81; }
+.ims-category-chip[aria-pressed="true"] { background: var(--ims-rail); border-color: var(--ims-rail); color: #fff; }
 .ims-quote-material {
   display: grid;
   grid-template-columns: auto 1fr 6.5rem;
