@@ -165,15 +165,52 @@ function adjustQuantityString(value, delta) {
 }
 
 function CategoryFilter({ selected, onToggle, onClear }) {
+  const [open, setOpen] = useState(false)
+  const containerRef = React.useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event) => {
+      if (containerRef.current && !containerRef.current.contains(event.target)) setOpen(false)
+    }
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const summary = selected.length === 0
+    ? 'All categories'
+    : selected.length === 1
+      ? selected[0]
+      : `${selected.length} categories (${selected.join(', ')})`
+
   return (
-    <div className="ims-category-filter" role="group" aria-label="Filter vendors by category">
-      <button type="button" className="ims-category-chip" aria-pressed={selected.length === 0} onClick={onClear}>All</button>
-      {vendorCategories.map((category) => (
-        <button key={category} type="button" className="ims-category-chip"
-          aria-pressed={selected.includes(category)} onClick={() => onToggle(category)}>
-          {category}
-        </button>
-      ))}
+    <div className="ims-category-dropdown" ref={containerRef}>
+      <button type="button" className="ims-category-trigger" aria-haspopup="listbox" aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}>
+        <span>{summary}</span>
+        <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+      </button>
+      {open && (
+        <div className="ims-category-menu" role="listbox" aria-multiselectable="true" aria-label="Vendor categories">
+          <label className="ims-category-option">
+            <input type="checkbox" checked={selected.length === 0} onChange={onClear} />
+            <span>All categories</span>
+          </label>
+          {vendorCategories.map((category) => (
+            <label key={category} className="ims-category-option">
+              <input type="checkbox" checked={selected.includes(category)} onChange={() => onToggle(category)} />
+              <span>{category}</span>
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
