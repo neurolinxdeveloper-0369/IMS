@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { canRead, canWrite, catalogItemsForBoms, planBomLine, roles, sections, wholeProductionUnits } from './inventory-shared.mjs'
+import { canRead, canWrite, catalogItemsForBoms, planBomLine, roles, sections, vendorCategories, wholeProductionUnits } from './inventory-shared.mjs'
 import { bomHeaderIndex, bomSkuColumn, bomWorkbookColumns, excelRequiredAmount, excelStockQuantity, joinBomPlanningRows, parseBomWorkbookSheet, requiredBomAmount } from './bom-workbook.mjs'
 import './workspace.css'
 
@@ -709,7 +709,9 @@ function BomWorkbookTable({ rows, showSku = false }) {
 
 function Field({ field, data, value, onChange }) {
   const [name, label, type = 'text', optional] = field
-  let options = data?.records[type]
+  let options = type === 'vendorCategories'
+    ? vendorCategories.map((entry) => ({ id: entry, label: entry }))
+    : data?.records[type]
   if (name === 'source' && type === 'quotations') options = options?.filter((row) => row.status !== 'Ordered')
   if (name === 'source' && type === 'orders') options = options?.filter((row) => row.status !== 'Received')
   if (name === 'source' && type === 'receipts') options = options?.filter((row) => !row.invoiced)
@@ -719,7 +721,7 @@ function Field({ field, data, value, onChange }) {
       {options ? (
         <select name={name} required={!optional} {...(onChange ? { value, onChange } : { defaultValue: value ?? '' })}>
           <option value="">Select {label.toLowerCase()}</option>
-          {options.map((row) => <option key={row.id} value={row.id}>{labelFor(row)}</option>)}
+          {options.map((row) => <option key={row.id} value={row.id}>{row.label ?? labelFor(row)}</option>)}
         </select>
       ) : (
         <input name={name} type={type === 'quantity' ? 'number' : type} defaultValue={value}
@@ -1262,7 +1264,14 @@ export function Workspace({ session, onSession, logout, logoutStatus, logoutPend
                       setDetailId(row.id)
                       if (page === 'boms') refresh((count) => count + 1)
                     }}>View</button>
-                    {editable.includes(page) && canWrite(session.role, page) && <button className="ims-text-button" onClick={() => { setDetailId(null); setForm(row) }}>Edit</button>}
+                    {editable.includes(page) && canWrite(session.role, page) && <>
+                      <button className="ims-text-button" onClick={() => { setDetailId(null); setForm(row) }}>Edit</button>
+                      <button className="ims-text-button" disabled={busy} onClick={() => {
+                        if (!window.confirm(`Delete ${labelFor(row)}?`)) return
+                        if (detailId === row.id) setDetailId(null)
+                        void run(() => api('inventory/' + page + '/delete', { id: row.id }), 'Record deleted.')
+                      }}>Delete</button>
+                    </>}
                   </div> : undefined} />
               </section>
             </>

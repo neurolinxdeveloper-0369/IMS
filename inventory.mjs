@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { sections, canRead, canWrite } from './inventory-shared.mjs'
-import { migrateBomComponentNames, migrateBomSourceRows, migrateInventory, migrateInventoryReads } from './inventory-migration.mjs'
+import { sections, canRead, canWrite, vendorCategories } from './inventory-shared.mjs'
+import { migrateBomComponentNames, migrateBomSourceRows, migrateInventory, migrateInventoryReads, migrateVendorCategory } from './inventory-migration.mjs'
 
 export async function initInventory(pool) {
   await transaction(pool, async (db) => {
@@ -33,6 +33,7 @@ export async function initInventory(pool) {
     await migrateInventoryReads(db)
     await migrateBomSourceRows(db)
     await migrateBomComponentNames(db)
+    await migrateVendorCategory(db)
   })
 }
 
@@ -99,6 +100,10 @@ async function readFields(db, kind, input) {
     if (!value && optional) continue
     check(value && value.length <= 240, label + ' is required and must be 240 characters or fewer.')
     if (sections[type]) result[key] = (await findRecord(db, type, value)).id
+    else if (type === 'vendorCategories') {
+      check(vendorCategories.includes(value), 'Select a valid vendor category.')
+      result[key] = value
+    }
     else if (type === 'quantity') result[key] = numeric(value, label, 3, true)
     else if (type === 'date') result[key] = date(value, label)
     else {
@@ -428,6 +433,27 @@ export async function saveInventory(pool, actor, kind, input) {
     }
     await audit(db, actor.userId, 'Created ' + spec.single, reference)
     return record
+  })
+}
+
+export async function deleteInventory(pool, actor, kind, input) {
+  check(Object.hasOwn(sections, kind) && canWrite(actor.role, kind), 'You do not have permission for this action.', 403)
+  check(['items', 'vendors', 'projects'].includes(kind), 'Posted documents cannot be deleted.', 409)
+  check(input && typeof input === 'object', 'Choose an existing ' + sections[kind].single + '.')
+  return transaction(pool, async (db) => {
+    await db.query('SELECT pg_advisory_xact_lock(3140322)')
+    const current = await findRecord(db, kind, input.id)
+    const reference = current.code ?? current.number
+    try {
+      await db.query('DELETE FROM ims_records WHERE id = $1 AND kind = $2', [current.id, kind])
+    } catch (error) {
+      if (error.code === '23503') {
+        throw new RequestError(409, `This ${sections[kind].single} cannot be deleted because it is used in existing records.`)
+      }
+      throw error
+    }
+    await audit(db, actor.userId, 'Deleted ' + sections[kind].single, reference)
+    return { id: current.id }
   })
 }
 

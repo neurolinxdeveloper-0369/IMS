@@ -7,7 +7,7 @@ const records = [
     ['name', 'name', 'text'], ['unit', 'unit', 'text'], ['reorder_level', 'minimum', 'numeric(18,3) CHECK (reorder_level >= 0)'],
   ]],
   ['vendors', 'ims_vendors', [
-    ['name', 'name', 'text'], ['email', 'email', 'text', true], ['phone', 'phone', 'text', true], ['address', 'address', 'text', true],
+    ['name', 'name', 'text'], ['email', 'email', 'text', true], ['phone', 'phone', 'text', true], ['address', 'address', 'text', true], ['category', 'category', 'text', true],
   ]],
   ['projects', 'ims_projects', [['name', 'name', 'text'], ['description', 'description', 'text', true]]],
   ['boms', 'ims_boms', [['project_id', 'project', 'bigint REFERENCES ims_projects(id)']], true],
@@ -246,5 +246,24 @@ export async function migrateBomComponentNames(db) {
         DEFERRABLE INITIALLY DEFERRED
     );
     INSERT INTO ims_schema_migrations (version) VALUES (4);
+  `)
+}
+
+export async function migrateVendorCategory(db) {
+  if ((await db.query('SELECT 1 FROM ims_schema_migrations WHERE version = 5')).rowCount) return
+  await db.query(`
+    ALTER TABLE ims_vendors ADD COLUMN IF NOT EXISTS category text;
+    CREATE OR REPLACE FUNCTION ims_sync_inventory_record(entry ims_records) RETURNS void LANGUAGE plpgsql AS $$
+    BEGIN
+      CASE entry.kind
+        ${records.map(copyRecord).join('\n')}
+        ELSE RAISE EXCEPTION 'Unsupported IMS record kind: %', entry.kind;
+      END CASE;
+    END;
+    $$;
+    SELECT ims_sync_inventory_record(r) FROM ims_records r WHERE r.kind = 'vendors' ORDER BY r.id;
+    CREATE OR REPLACE VIEW ims_inventory_read AS
+      ${records.map(readShape).join('\nUNION ALL\n')};
+    INSERT INTO ims_schema_migrations (version) VALUES (5);
   `)
 }

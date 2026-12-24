@@ -3,7 +3,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import pg from 'pg'
 import { roles } from './inventory-shared.mjs'
-import { addBomComponent, audit, importBom, initInventory, readAudit, readInventory, renameBomComponent, RequestError, saveInventory, transaction } from './inventory.mjs'
+import { addBomComponent, audit, deleteInventory, importBom, initInventory, readAudit, readInventory, renameBomComponent, RequestError, saveInventory, transaction } from './inventory.mjs'
 
 const pool = new pg.Pool({ connectionTimeoutMillis: 3000 })
 const deriveKey = promisify(scrypt)
@@ -234,6 +234,10 @@ async function route(request, response) {
   const record = /^\/IMS\/api\/inventory\/([a-z]+)$/.exec(url)
   if (method === 'POST' && record) {
     return json(response, 200, await saveInventory(pool, user, record[1], await readBody(request, 64 * 1024)))
+  }
+  const deleteRecord = /^\/IMS\/api\/inventory\/([a-z]+)\/delete$/.exec(url)
+  if (method === 'POST' && deleteRecord) {
+    return json(response, 200, await deleteInventory(pool, user, deleteRecord[1], await readBody(request, 4096)))
   }
   if (method === 'GET' && url === '/IMS/api/audit' && user.role !== 'store_person') {
     return json(response, 200, await readAudit(pool))
