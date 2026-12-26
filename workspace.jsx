@@ -1150,6 +1150,65 @@ function UserForm({ reset, save, cancel, busy }) {
   )
 }
 
+function BomListPanel({ boms, projects, renderCell, columns, onView }) {
+  const [tab, setTab] = useState('all')
+  const [projectFilter, setProjectFilter] = useState('')
+
+  const allCounts = new Map()
+  for (const bom of boms) {
+    allCounts.set(bom.project, (allCounts.get(bom.project) ?? 0) + 1)
+  }
+
+  const projectBoms = projectFilter
+    ? boms.filter((bom) => bom.project === projectFilter)
+    : boms
+
+  const renderAction = (row) => (
+    <div className="ims-actions">
+      <button className="ims-text-button" onClick={() => onView(row)}>View</button>
+    </div>
+  )
+
+  return (
+    <section className="ims-panel">
+      <div className="ims-tabs" role="tablist" aria-label="BOM views">
+        <button type="button" role="tab" id="bom-tab-all" aria-selected={tab === 'all'}
+          aria-controls="bom-panel-all" className="ims-tab"
+          onClick={() => setTab('all')}>All BOMs <span className="ims-tab-count">{boms.length}</span></button>
+        <button type="button" role="tab" id="bom-tab-project" aria-selected={tab === 'project'}
+          aria-controls="bom-panel-project" className="ims-tab"
+          onClick={() => setTab('project')}>Projects - BOMs <span className="ims-tab-count">{projects.length}</span></button>
+      </div>
+      {tab === 'all' ? (
+        <div role="tabpanel" id="bom-panel-all" aria-labelledby="bom-tab-all">
+          <Table rows={boms} columns={columns} renderCell={renderCell}
+            empty="No records yet."
+            action={renderAction} />
+        </div>
+      ) : (
+        <div role="tabpanel" id="bom-panel-project" aria-labelledby="bom-tab-project">
+          <div className="ims-bom-filters">
+            <label className="ims-field ims-bom-project-filter">
+              <span>Project</span>
+              <select value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
+                <option value="">All Projects ({boms.length})</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {labelFor(project)} ({allCounts.get(project.id) ?? 0})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <Table rows={projectBoms} columns={columns} renderCell={renderCell}
+            empty={projectFilter ? 'No BOMs for this project.' : 'No records yet.'}
+            action={renderAction} />
+        </div>
+      )}
+    </section>
+  )
+}
+
 function exportStock(data) {
   const cell = (value) => {
     let text = String(value ?? '')
@@ -1333,6 +1392,15 @@ export function Workspace({ session, onSession, logout, logoutStatus, logoutPend
                     renderCell={(key, row) => key === 'item' ? (row.code ? row.code + ' · ' + row.name : labelFor(data.records.items.find((item) => item.id === row.item))) : row[key]} />
                 ))}
               </section>}
+              {page === 'boms' ? (
+                <BomListPanel boms={data.records.boms} projects={data.records.projects}
+                  columns={spec.columns} renderCell={render}
+                  onView={(row) => {
+                    setForm(null)
+                    setDetailId(row.id)
+                    refresh((count) => count + 1)
+                  }} />
+              ) : (
               <section className="ims-panel">
                 <label className="ims-field ims-search"><span>Search {title.toLowerCase()}</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
                 <Table rows={searchRows(spec ? data.records[page] : stockRows)} columns={spec?.columns.filter(([key]) => session.role !== 'store_person' || key !== 'total') ?? stockColumns}
@@ -1353,6 +1421,7 @@ export function Workspace({ session, onSession, logout, logoutStatus, logoutPend
                     </>}
                   </div> : undefined} />
               </section>
+              )}
             </>
           )}
         </main>
